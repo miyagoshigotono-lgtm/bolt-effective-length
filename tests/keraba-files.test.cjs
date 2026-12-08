@@ -313,6 +313,70 @@ test('タルキックの有無と条件は注文書の図・寸法・行を一�
   }
 });
 
+test('瓦の3種類のライン名は個別に消せ、▼も消して基準線と注文書を維持する',t=>{
+  const a=keraba(t);
+  const params={...a.w.getParams(),roofMode:'tile',pitch:2.5,hafu:'on',hanaShimo:'tatsu',hanaKami:'tatsu',tileHanaSOffset:40,tileHanaKOffset:50};
+  const fields=['dHafuLineLabel','dHanaSLineLabel','dHanaKLineLabel'];
+  const labels=['破風板ライン','水下鼻隠しライン','水上鼻隠しライン'];
+  const render=p=>{const el=a.w.document.createElement('div');el.innerHTML=a.w.renderSVG(p);return el;};
+  const lines=el=>[...el.querySelectorAll('line[stroke-dasharray="2.2 1.5"]')].map(line=>line.outerHTML);
+  const baseline=lines(render(params)),order=a.w.renderOrderSVG(params);
+  assert.ok(baseline.length>=3);
+  for(let mask=0;mask<8;mask++){
+    const p={...params,...Object.fromEntries(fields.map((field,i)=>[field,!!(mask&(1<<i))]))};
+    const svg=render(p);
+    for(let i=0;i<3;i++){
+      const label=svg.querySelector('[data-guide-label="'+labels[i]+'"]');
+      assert.equal(!!label,!!(mask&(1<<i)));
+      if(label){assert.ok(label.querySelector('polygon'));assert.equal(label.querySelector('text').textContent,labels[i]);}
+    }
+    assert.deepEqual(lines(svg),baseline);
+    assert.equal(a.w.renderOrderSVG(p),order);
+  }
+  const normal=render({...params,roofMode:'normal'});assert.equal(normal.querySelector('[data-guide-label]'),null);
+  // 水上・水下の条件が同じ場合、一方だけONならその側の名称で表示する。
+  for(const [s,k,label]of [[true,true,'鼻隠しライン'],[true,false,'水下鼻隠しライン'],[false,true,'水上鼻隠しライン'],[false,false,null]]){
+    const svg=render({...params,tileHanaKOffset:40,dHafuLineLabel:false,dHanaSLineLabel:s,dHanaKLineLabel:k});
+    assert.deepEqual([...svg.querySelectorAll('[data-guide-label]')].map(el=>el.dataset.guideLabel),label?[label]:[]);
+    assert.deepEqual(lines(svg),lines(render({...params,tileHanaKOffset:40})));
+  }
+});
+
+test('ライン名のOFFを瓦の保存・復元・クラウド・PDFへ引き継ぎ、通常の設定と分ける',async t=>{
+  const remote=cloud(),a=keraba(t,{fetcher:remote.fetcher});
+  const normal=a.doc().inputs;a.get('tabTile').click();
+  for(const [id,value]of Object.entries({pitch:'2.5',hafu:'on',hanaShimo:'tatsu',hanaKami:'tatsu',tileHanaKOffset:'50'}))a.change(id,value);
+  a.change('dHafuLineLabel',false);a.change('dHanaSLineLabel',false);
+  const doc=a.doc(),svg=a.svg();
+  assert.equal(a.get('sheet').querySelector('[data-guide-label="破風板ライン"]'),null);
+  assert.ok(a.get('sheet').querySelector('[data-guide-label="水上鼻隠しライン"]'));
+  a.get('tabNormal').click();assert.deepEqual(a.doc().inputs,normal);
+  a.get('tabTile').click();assert.deepEqual(a.doc().inputs,doc.inputs);
+  const restored=keraba(t,{saved:{tile:doc.inputs}});restored.get('tabTile').click();assert.deepEqual(restored.svg(),svg);
+  const imported=keraba(t);imported.open(doc);assert.deepEqual(imported.svg(),svg);
+  a.get('btnSaveProject').click();a.get('projectSaveName').value='ライン表示確認';await submit(a,'projectSaveForm');
+  const loaded=keraba(t,{fetcher:remote.fetcher});await openCloud(loaded,'ライン表示確認');assert.deepEqual(loaded.svg(),svg);
+  const printed=[];a.w.requestAnimationFrame=fn=>fn(0);a.w.print=()=>printed.push(a.get('sheet').innerHTML);
+  a.get('ackWarning').checked=true;a.get('ackWarning').dispatchEvent(new a.w.Event('change',{bubbles:true}));
+  a.get('btnPrintDwg').click();assert.deepEqual(printed,[svg[0]]);
+});
+
+test('ライン名設定のない旧保存は3種類とも表示し、不正な型は元の入力を保って拒否する',t=>{
+  const a=keraba(t);a.get('tabTile').click();const old=a.doc();
+  const fields=['dHafuLineLabel','dHanaSLineLabel','dHanaKLineLabel'];
+  for(const key of fields)delete old.inputs[key];
+  const before=JSON.stringify(old);a.open(old);
+  for(const key of fields)assert.equal(a.get(key).checked,true);
+  assert.equal(JSON.stringify(old),before);
+  const local=keraba(t,{saved:{tile:old.inputs}});local.get('tabTile').click();
+  for(const key of fields)assert.equal(local.get(key).checked,true);
+  for(const key of fields){
+    const unchanged=a.doc().inputs;
+    assert.throws(()=>a.open({...old,inputs:{...old.inputs,[key]:'false'}}));
+    assert.deepEqual(a.doc().inputs,unchanged);
+  }
+});
+
 test('以前の水平距離を30 mmで軒あり・軒なしへ移し、不明は未選択として保存を読む',t=>{
   const a=keraba(t),doc=a.doc();delete doc.inputs.dTarukick;delete doc.inputs.dTarukickScrew;delete doc.inputs.tarukickEaves;
   const original=JSON.stringify(doc),p=a.w.parseProjectDocument(original);
