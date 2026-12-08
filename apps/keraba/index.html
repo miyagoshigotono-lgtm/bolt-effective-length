@@ -361,6 +361,12 @@
           <label class="chk"><input type="checkbox" id="dClear" checked>クリアランス寸法</label>
         </div></div>
 
+        <div class="boxgrp tile-only"><b>ライン名</b><div class="chkgrid">
+          <label class="chk"><input type="checkbox" id="dHafuLineLabel" checked>▼破風板ライン</label>
+          <label class="chk"><input type="checkbox" id="dHanaSLineLabel" checked>▼水下鼻隠しライン</label>
+          <label class="chk"><input type="checkbox" id="dHanaKLineLabel" checked>▼水上鼻隠しライン</label>
+        </div></div>
+
         <div class="boxgrp"><b>その他</b><div class="chkgrid">
           <label class="chk"><input type="checkbox" id="dSlope" checked>勾配マーク</label>
         </div></div>
@@ -468,6 +474,7 @@ const FIELDS = {
   dHana:'bool', dThick:'bool', dMoya:'bool', dShort:'bool', dClear:'bool', dHatch:'bool',
   d225:'bool', dMoyaW:'bool', dCenter:'bool',
   dHafuW:'bool', dTaruki:'bool', dNoji:'bool', dOverS:'bool', dOverK:'bool', dSlope:'bool',
+  dHafuLineLabel:'bool', dHanaSLineLabel:'bool', dHanaKLineLabel:'bool',
   dTarukick:'bool', dTarukickScrew:'bool', tarukickEaves:'text',
   orient:'text', fscale:'num', lscale:'num', note:'text',
   ordHafu:'text',
@@ -491,6 +498,7 @@ const DEFAULTS = {
   dHana:true, dThick:true, dMoya:true, dShort:true, dClear:true, dHatch:true,
   d225:true, dMoyaW:true, dCenter:true,
   dHafuW:true, dTaruki:true, dNoji:true, dOverS:true, dOverK:true, dSlope:true,
+  dHafuLineLabel:true, dHanaSLineLabel:true, dHanaKLineLabel:true,
   dTarukick:true, dTarukickScrew:true, tarukickEaves:'',
   orient:'landscape', fscale:1, lscale:1, note:'',
   ordHafu:'p3',
@@ -648,6 +656,10 @@ function parseProjectDocument(text){
   // タルキック追加前の保存にも対応し、既存の入力・作図条件を引き継ぐ。
   if(!Object.prototype.hasOwnProperty.call(storedInputs,'dTarukick')) storedInputs.dTarukick=DEFAULTS.dTarukick;
   if(!Object.prototype.hasOwnProperty.call(storedInputs,'dTarukickScrew')) storedInputs.dTarukickScrew=DEFAULTS.dTarukickScrew;
+  // ライン名の切替を追加する前の保存は、従来どおり表示して開く。
+  for(const key of ['dHafuLineLabel','dHanaSLineLabel','dHanaKLineLabel']){
+    if(!Object.prototype.hasOwnProperty.call(storedInputs,key)) storedInputs[key]=DEFAULTS[key];
+  }
   const fields=Object.keys(FIELDS).filter(key=>document.getElementById(key));
   if(Object.keys(storedInputs).some(key=>!fields.includes(key)) || fields.some(key=>!Object.prototype.hasOwnProperty.call(storedInputs,key)))
     throw new Error('保存ファイルの入力項目が一致しません。入力は変更していません。');
@@ -1297,8 +1309,11 @@ function buildContent(p, g){
   // 瓦の位置基準ライン。水下・水上の条件が一致するときだけ鼻隠しラインを共通化する。
   if(g.isTile){
     const guideBoxes=[];
-    const guide = (label, lineY, x0, x1, preferredTx, direction)=>{
+    const guide = (label, lineY, x0, x1, preferredTx, direction, showLabel=true)=>{
       line(PX(x0),PY(lineY(x0)),PX(x1),PY(lineY(x1)),W_DIM,'2.2 1.5');
+      // 非表示にするのは▼と文言だけで、位置基準の点線は残す。
+      if(!showLabel) return;
+      o.push(`<g data-guide-label="${label}">`);
       // ▼は実際の三角形で描き、先端を必ず対応する点線へ接触させる。
       // 文字は勾配に沿わせ、下端を▼先端へ揃える。板の内側へクランプし、
       // オフセット寸法と重なるときだけ勾配方向へ段階的に退避する。
@@ -1336,6 +1351,7 @@ function buildContent(p, g){
       poly([tip,[base[0]-ux*triW,base[1]-uy*triW],[base[0]+ux*triW,base[1]+uy*triW]],0,'#000');
       text(tip[0]+ux*textStart, tip[1]+uy*textStart,
            label, F_SML, 'start', -g.th*180/Math.PI);
+      o.push('</g>');
       guideBoxes.push(labelBox);
       occupiedTextBoxes.push(labelBox);
     };
@@ -1343,15 +1359,17 @@ function buildContent(p, g){
     const splitHanaGuide = g.bS.poly && g.bK.poly && !sameHanaOffset;
     // 鼻隠しラインは、両端の鼻隠しを少し超える長さまで引く。
     const hanaGuideL = -g.tHana*0.3, hanaGuideR = g.totalW+g.tHana*0.3;
+    const showShimo=p.dHanaSLineLabel!==false, showKami=p.dHanaKLineLabel!==false;
     if(g.bS.poly && g.bK.poly && sameHanaOffset){
-      guide('鼻隠しライン', g.offsets.shimo.guideLine, hanaGuideL, hanaGuideR, g.totalW*.60, -1);
+      const label=showShimo && showKami ? '鼻隠しライン' : showKami ? '水上鼻隠しライン' : '水下鼻隠しライン';
+      guide(label, g.offsets.shimo.guideLine, hanaGuideL, hanaGuideR, g.totalW*.60, -1, showShimo || showKami);
     }else{
-      if(g.bK.poly) guide('水上鼻隠しライン', g.offsets.kami.guideLine, hanaGuideL, hanaGuideR, g.totalW*.68, -1);
-      if(g.bS.poly) guide('水下鼻隠しライン', g.offsets.shimo.guideLine, hanaGuideL, hanaGuideR, g.totalW*.12, +1);
+      if(g.bK.poly) guide('水上鼻隠しライン', g.offsets.kami.guideLine, hanaGuideL, hanaGuideR, g.totalW*.68, -1, showKami);
+      if(g.bS.poly) guide('水下鼻隠しライン', g.offsets.shimo.guideLine, hanaGuideL, hanaGuideR, g.totalW*.12, +1, showShimo);
     }
     // 破風板注記は鼻隠し注記との間隔を確保した位置へ置く。
     if(g.hasHafu) guide('破風板ライン', g.lnHafu, g.totalW*0.12, g.totalW*0.90,
-                         g.totalW*.42, -1);
+                         g.totalW*.42, -1, p.dHafuLineLabel!==false);
   }
 
   /* ---- 母屋（断面） ---- */
