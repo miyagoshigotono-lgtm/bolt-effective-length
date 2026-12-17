@@ -58,6 +58,7 @@ test("柱105 − 座彫り28 + 逃げ200 = 有効長277", () => {
   assert.deepEqual(r.projection, {
     left: 14.5,
     right: 14.5,
+    leftShortfall: 0,
     rightShortfall: 0,
     requestedLeft: 10,
     requestedRight: 10,
@@ -463,4 +464,25 @@ test("生成済み初期データはJSONと一致", () => {
     JSON.parse(JSON.stringify(sandbox.window.BOLT_DEFAULTS)),
     data,
   );
+});
+
+
+test("片引きの頭は座彫り側に置き、座金厚と最低かかり量は元の左右に対応する", () => {
+  const m={...model("single"),mode:"offset",leftSeat:"box",rightSeat:"recess",centerDistance:"150",boxOffset:"30",leftProjection:"15",rightProjection:""};
+  m.washers.left={partId:"custom",axial:"5",outer:"40"};
+  m.washers.right={partId:"custom",axial:"8",outer:"40"};
+  const r=run(m);
+  assert.equal(r.headSide,"right");assert.equal(r.effective,257);assert.equal(r.required,285);
+  assert.equal(r.geometry.boltEnd,r.geometry.end+8);
+  assert.equal(r.geometry.boltEnd-r.geometry.boltStart,r.selected);
+  assert.equal(r.projection.left,r.selected-257-5-8);assert.equal(r.projection.right,0);
+  assert.equal(r.projection.requestedLeft,15);assert.equal(r.projection.requestedRight,0);
+  assert.equal(r.engagement.left,10);assert.equal(r.engagement.right,0);
+  assert.equal(r.protrusion.left,r.projection.left-10);assert.equal(r.protrusion.right,0);
+  const short=run({...m,candidate:"180"});
+  assert.equal(short.status,"short");assert.equal(short.projection.left,null);
+  assert.equal(short.projection.leftShortfall,105);assert.equal(short.projection.rightShortfall,0);
+  const noCandidate=run({...m,centerDistance:"1000",candidate:"auto"});
+  assert.equal(noCandidate.selected,null);assert.equal(noCandidate.geometry.boltEnd-noCandidate.geometry.boltStart,noCandidate.required);
+  assert.equal(run(calc.importDocument(calc.exportDocument(m,data),data)).headSide,"right");
 });

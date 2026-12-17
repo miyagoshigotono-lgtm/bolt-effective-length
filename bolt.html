@@ -8,12 +8,12 @@
       content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file:; img-src 'self' file: data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'"
     />
     <title>ボルト有効長</title>
-    <link rel="stylesheet" href="styles.css?v=20261217-1" />
+    <link rel="stylesheet" href="styles.css?v=20261217-2" />
     <script src="vendor/lucide.min.js" defer></script>
     <script src="js/defaults.js?v=20261117-1" defer></script>
-    <script src="js/calculator.js?v=20261217-1" defer></script>
-    <script src="js/drawing.js?v=20261217-1" defer></script>
-    <script src="js/app.js?v=20261217-1" defer></script>
+    <script src="js/calculator.js?v=20261217-2" defer></script>
+    <script src="js/drawing.js?v=20261217-2" defer></script>
+    <script src="js/app.js?v=20261217-2" defer></script>
   </head>
   <body>
     <main class="workspace">
@@ -339,7 +339,7 @@
                     >左の最低かかり量<span class="unit">mm</span
                     ><input id="leftProjection" type="text" inputmode="decimal"
                   /></label>
-                  <label class="field"
+                  <label class="field" id="right-tightening-field"
                     >右の最低かかり量<span class="unit">mm</span
                     ><input
                       id="rightProjection"

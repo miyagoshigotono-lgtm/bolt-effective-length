@@ -397,7 +397,7 @@
           "#866020",
         );
       }
-      if (side === "right" || m.boltType === "double") {
+      if (r.headSide !== side) {
         const nutX = side === "left" ? face - p.axial - 10 : face + p.axial;
         rect(nutX, -10.95, 10, 21.9, "#d4dce2", "nut-" + side, "#596b7d");
         // 軸断面のねじ穴を空け、ナットの途中で止まるボルト先端を見えるようにする。
@@ -423,17 +423,19 @@
     }
     if (!options.preview && m.boltType === "single") {
       // 一体の頭と軸を一つの輪郭で描く。頭の比率は形状表示用で、実寸ではない。
-      const seat = X(g.boltStart),
-        tip = X(g.boltEnd),
+      const headRight = r.headSide === "right",
+        seat = X(headRight ? g.boltEnd : g.boltStart),
+        tip = X(headRight ? g.boltStart : g.boltEnd),
         shaftHalf = d.boltDiameter/2 * scale,
         headWidth = shaftHalf * 1.5,
         headHalf = shaftHalf * 1.8,
         bevel = shaftHalf * 0.35,
-        back = seat - headWidth;
-      chart.push(`<g data-row="bolt" data-integrated-head="true" data-head-dimensions="unconfirmed" data-head-seat-x="${num(seat)}" data-head-back-x="${num(back)}">
+        back = seat + (headRight ? headWidth : -headWidth),
+        corner = back + (headRight ? -bevel : bevel);
+      chart.push(`<g data-row="bolt" data-integrated-head="true" data-head-side="${r.headSide}" data-head-dimensions="unconfirmed" data-head-seat-x="${num(seat)}" data-head-back-x="${num(back)}">
         <title>ナット形の頭がボルトと一体（頭の寸法は未設定）</title>
-        <path data-row="head" d="M ${num(seat)} ${num(axis - headHalf)} L ${num(back + bevel)} ${num(axis - headHalf)} L ${num(back)} ${num(axis - headHalf + bevel)} L ${num(back)} ${num(axis + headHalf - bevel)} L ${num(back + bevel)} ${num(axis + headHalf)} L ${num(seat)} ${num(axis + headHalf)} L ${num(seat)} ${num(axis + shaftHalf)} L ${num(tip)} ${num(axis + shaftHalf)} L ${num(tip)} ${num(axis - shaftHalf)} L ${num(seat)} ${num(axis - shaftHalf)} Z" fill="#b9c6cf" stroke="#536577" stroke-width="1.5"/>
-        <path d="M ${num(back + bevel)} ${num(axis - headHalf * 0.65)} H ${num(seat)} M ${num(back + bevel)} ${num(axis + headHalf * 0.65)} H ${num(seat)}" fill="none" stroke="#738491" stroke-width="0.8"/>
+        <path data-row="head" d="M ${num(seat)} ${num(axis - headHalf)} L ${num(corner)} ${num(axis - headHalf)} L ${num(back)} ${num(axis - headHalf + bevel)} L ${num(back)} ${num(axis + headHalf - bevel)} L ${num(corner)} ${num(axis + headHalf)} L ${num(seat)} ${num(axis + headHalf)} L ${num(seat)} ${num(axis + shaftHalf)} L ${num(tip)} ${num(axis + shaftHalf)} L ${num(tip)} ${num(axis - shaftHalf)} L ${num(seat)} ${num(axis - shaftHalf)} Z" fill="#b9c6cf" stroke="#536577" stroke-width="1.5"/>
+        <path d="M ${num(corner)} ${num(axis - headHalf * 0.65)} H ${num(seat)} M ${num(corner)} ${num(axis + headHalf * 0.65)} H ${num(seat)}" fill="none" stroke="#738491" stroke-width="0.8"/>
       </g>`);
     } else if (!options.preview && g.boltEnd > g.boltStart)
       rect(
@@ -494,15 +496,15 @@
     let heights = [];
     const cols = options.workspace ? [] : offset
       ? [
-          {title:"ボックス穴側",lines:["58 × 58 mm",r.washers.left.name+" "+fmt(r.washers.left.axial),m.boltType==="double"?"ナット10":"ナット一体の頭",...(!options.preview&&m.boltType==="double"?endLines("left"):[])]},
+          {title:"ボックス穴側",lines:["58 × 58 mm",r.washers.left.name+" "+fmt(r.washers.left.axial),r.headSide!=="left"?"ナット10":"ナット一体の頭",...(!options.preview&&r.headSide!=="left"?endLines("left"):[])]},
           {title:"ボックス穴を逃がす",lines:["芯～芯 "+fmt(g.offset.centerDistance),"外面～穴内側 "+fmt(g.offset.boxOffset),r.effectiveEquation]},
-          {title:"座彫り側",lines:["座彫り28 / 材幅 "+fmt(g.offset.seatMemberWidth),r.washers.right.name+" "+fmt(r.washers.right.axial),"ナット10",...(!options.preview?endLines("right"):[])]},
+          {title:"座彫り側",lines:["座彫り28 / 材幅 "+fmt(g.offset.seatMemberWidth),r.washers.right.name+" "+fmt(r.washers.right.axial),r.headSide === "right" ? "ナット一体の頭" : "ナット10",...(!options.preview && r.headSide !== "right"?endLines("right"):[])]},
         ]
       : outside
       ? [
-          {title:"部材1",lines:["成 "+fmt(g.member1Height),"座彫り28固定",r.washers.left.name+" "+fmt(r.washers.left.axial),m.boltType==="double"?"ナット10":"ナット一体の頭",...(!options.preview && m.boltType==="double"?endLines("left"):[])]},
+          {title:"部材1",lines:["成 "+fmt(g.member1Height),"座彫り28固定",r.washers.left.name+" "+fmt(r.washers.left.axial),r.headSide!=="left"?"ナット10":"ナット一体の頭",...(!options.preview && r.headSide!=="left"?endLines("left"):[])]},
           {title:"外ツラ～外ツラ",lines:["全体 "+fmt(g.outsideLength),"有効長 "+fmt(r.effective),r.effectiveEquation]},
-          {title:"部材2",lines:["成 "+fmt(g.member2Height),"座彫り28固定",r.washers.right.name+" "+fmt(r.washers.right.axial),"ナット10",...(!options.preview?endLines("right"):[])]},
+          {title:"部材2",lines:["成 "+fmt(g.member2Height),"座彫り28固定",r.washers.right.name+" "+fmt(r.washers.right.axial),r.headSide === "right" ? "ナット一体の頭" : "ナット10",...(!options.preview && r.headSide !== "right"?endLines("right"):[])]},
         ]
       : options.interactive
       ? [
@@ -520,10 +522,10 @@
                 ).name,
                 edit: "washer-left",
               },
-              ...(!options.preview && current.boltType === "single"
+              ...(!options.preview && r.headSide === "left"
                 ? ["ナット一体の頭"]
                 : []),
-              ...(!options.preview && current.boltType === "double"
+              ...(!options.preview && r.headSide !== "left"
                 ? [endSummary("left")]
                 : []),
             ],
@@ -549,7 +551,7 @@
                 ).name,
                 edit: "washer-right",
               },
-              ...(!options.preview ? [endSummary("right")] : []),
+              ...(!options.preview ? [r.headSide === "right" ? "ナット一体の頭" : endSummary("right")] : []),
             ],
           },
         ]
@@ -558,10 +560,10 @@
             title: "左の金物",
             lines: [
               r.washers.left.name + " " + fmt(r.washers.left.axial),
-              m.boltType === "double"
+              r.headSide !== "left"
                 ? "ナット 10"
                 : "ナット一体の頭（厚さは長さに含めない）",
-              ...(m.boltType === "double" ? endLines("left") : []),
+              ...(r.headSide !== "left" ? endLines("left") : []),
               "穴：" +
                 (m.leftSeat === "box"
                   ? "58 × 58"
@@ -581,8 +583,8 @@
             title: "右の金物",
             lines: [
               r.washers.right.name + " " + fmt(r.washers.right.axial),
-              "ナット 10",
-              ...endLines("right"),
+              r.headSide === "right" ? "ナット一体の頭（厚さは長さに含めない）" : "ナット 10",
+              ...(r.headSide !== "right" ? endLines("right") : []),
               "穴：" +
                 (m.rightSeat === "box"
                   ? "58 × 58"
@@ -623,15 +625,14 @@
           r.washers.left.name +
           " " +
           fmt(r.washers.left.axial) +
-          (m.boltType === "double"
+          (r.headSide !== "left"
             ? " / ナット10 / " + endSummary("left")
             : " / ナット一体の頭"),
         "右：" +
           r.washers.right.name +
           " " +
           fmt(r.washers.right.axial) +
-          " / ナット10 / " +
-          endSummary("right"),
+          (r.headSide === "right" ? " / ナット一体の頭" : " / ナット10 / " + endSummary("right")),
         outside ? "部材1 成 "+fmt(g.member1Height)+" / 部材2 成 "+fmt(g.member2Height) : "ボルト深さ " +
           fmt(g.boltDepth) +
           "（外ツラ〜芯） / 材料の高さ " +

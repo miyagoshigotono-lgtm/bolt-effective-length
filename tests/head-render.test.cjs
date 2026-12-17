@@ -9,7 +9,7 @@ const drawing = require("../js/drawing.js");
 const data = require("../data/defaults.json");
 const out = path.join(__dirname, "head-output");
 
-test("片引きは頭と軸を一つの輪郭で描き、頭の座面と左座金が接する", async () => {
+test("片引きは頭と軸を一つの輪郭で描き、座彫り側の頭の座面と座金が接する", async () => {
   await fs.mkdir(out, { recursive: true });
   for (const direction of ["horizontal", "vertical"])
     for (const mode of ["joint", "direct"])
@@ -26,6 +26,9 @@ test("片引きは頭と軸を一つの輪郭で描き、頭の座面と左座�
           });
           const r = calc.calculate(m, data);
           assert.equal(r.ok, true);
+          const headSide = leftSeat === "box" && rightSeat === "recess" ? "right" : "left";
+          const nutSide = headSide === "left" ? "right" : "left";
+          assert.equal(r.headSide, headSide);
           assert.equal(r.nuts, 1);
           assert.equal(r.geometry.boltEnd - r.geometry.boltStart, r.selected);
           assert.ok(!r.breakdown.some((row) => row.label === "左のナット"));
@@ -58,19 +61,18 @@ test("片引きは頭と軸を一つの輪郭で描き、頭の座面と左座�
               0,
             );
             assert.equal(
-              doc.querySelectorAll('[data-row="nut-left"]').length,
+              doc.querySelectorAll(`[data-row="nut-${headSide}"]`).length,
               0,
             );
             assert.equal(
-              doc.querySelectorAll('[data-row="nut-right"]').length,
+              doc.querySelectorAll(`[data-row="nut-${nutSide}"]`).length,
               1,
             );
-            assert.equal(
-              Number(head.getAttribute("data-head-seat-x")),
-              Number(
-                doc.querySelector('[data-row="washer-left"]').getAttribute("x"),
-              ),
-            );
+            const washer = doc.querySelector(`[data-row="washer-${headSide}"]`);
+            const washerFace = Number(washer.getAttribute("x")) + (headSide === "right" ? Number(washer.getAttribute("width")) : 0);
+            assert.ok(Math.abs(Number(head.getAttribute("data-head-seat-x")) - washerFace) < 0.002);
+            assert.equal(head.getAttribute("data-head-side"), headSide);
+            assert.equal(Number(head.getAttribute("data-head-back-x")) > washerFace, headSide === "right");
             assert.ok(svg.includes("ナット一体の頭"));
             dom.window.close();
             if (

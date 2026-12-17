@@ -58,7 +58,7 @@ test("通常・外ツラの木部の通し穴は16 mm、ボルト軸は12 mmで�
             let top,bottom;
             if(boltType==="single") {
               const points=[...bolt.querySelector('[data-row="head"]').getAttribute("d").matchAll(/[ML] (-?[\d.]+) (-?[\d.]+)/g)];
-              const tip=Math.max(...points.map(point=>Number(point[1]))),tipYs=points.filter(point=>Number(point[1])===tip).map(point=>Number(point[2]));
+              const tip=(r.headSide==="right"?Math.min:Math.max)(...points.map(point=>Number(point[1]))),tipYs=points.filter(point=>Number(point[1])===tip).map(point=>Number(point[2]));
               top=Math.min(...tipYs);bottom=Math.max(...tipYs);
             } else {
               top=Number(bolt.getAttribute("y"));bottom=top+Number(bolt.getAttribute("height"));
@@ -67,7 +67,7 @@ test("通常・外ツラの木部の通し穴は16 mm、ボルト軸は12 mmで�
             close((top-Number(hole.getAttribute("y")))/scale,2);
             close((Number(hole.getAttribute("y"))+Number(hole.getAttribute("height"))-bottom)/scale,2);
             assert.ok(hole.compareDocumentPosition(bolt)&4,"通し穴の後にボルトを描く");
-            close(Number(doc.querySelector('[data-row="bore-right"]').getAttribute("height"))/scale,12);
+            close(Number(doc.querySelector(`[data-row="bore-${r.headSide === "right" ? "left" : "right"}"]`).getAttribute("height"))/scale,12);
             assert.equal(doc.documentElement.dataset.holeDiameter,"16");assert.equal(doc.documentElement.dataset.boltDiameter,"12");
             assert.match(doc.documentElement.textContent,/穴φ16・ボルトφ12/);
             assert.equal(JSON.stringify(r),before);
@@ -105,7 +105,7 @@ test("外形未設定の任意座金はボルトの下に隠れず、破線の�
     for(const options of [{compact:true,interactive:true,workspace:true},{},{compact:true,print:true}]){
       const svg=drawing.render(r,data,options),dom=new JSDOM(svg,{contentType:'image/svg+xml'});
       try{
-        const doc=dom.window.document,bore=doc.querySelector('[data-row="bore-right"]');
+        const doc=dom.window.document,bore=doc.querySelector(`[data-row="bore-${r.headSide === "right" ? "left" : "right"}"]`);
         for(const side of ['left','right']){
           const plate=doc.querySelector(`[data-row="washer-${side}"]`);
           assert.equal(r.washers[side].outer,null);

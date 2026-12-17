@@ -357,7 +357,7 @@
       (editorKey === "column" && !["joint","offset"].includes(model.mode)) ||
       (["clearance", "leftBoxPosition"].includes(editorKey) && model.mode !== "joint") ||
       (editorKey === "leftBoxPosition" && model.leftSeat !== "box") ||
-      (editorKey === "leftProjection" && model.boltType !== "double") ||
+      (editorKey.endsWith("Projection") && !hasNut(editorKey.replace("Projection", ""))) ||
       (["member1Height","member2Height"].includes(editorKey) && model.mode !== "outside") ||
       (["centerDistance","boxOffset","seatMemberWidth"].includes(editorKey) && model.mode !== "offset")
     )
@@ -408,12 +408,13 @@
         : "柱の右面から桁の右端まで";
     $("recess-width-field").hidden =
       model.leftSeat !== "recess" && model.rightSeat !== "recess";
-    $("left-tightening-field").hidden = model.boltType !== "double";
+    $("left-tightening-field").hidden = !hasNut("left");
+    $("right-tightening-field").hidden = !hasNut("right");
     $("nut-count").textContent =
       model.boltType === "double"
         ? "座金：左右各1枚 / ナット：左右各1個"
         : model.boltType === "single"
-          ? "座金：左右各1枚 / ナット：右に1個"
+          ? "座金：左右各1枚 / ナット：" + (hasNut("left") ? "左" : "右") + "に1個"
           : "座金：左右各1枚";
     renderHardware();
     renderOutput();
@@ -530,9 +531,9 @@
       : model.mode === "offset" ? control("column","接合部幅 "+model.column)+control("seatMemberWidth","座彫り側幅 "+model.seatMemberWidth)+control("beamWidth","通し材幅 "+model.beamWidth)+control("beamHeight","高さ "+model.beamHeight)+control("boltDepth","ボルト深さ "+model.boltDepth)
       : control("beamWidth","幅 "+(model.beamWidth||"未入力"))+control("beamHeight","高さ "+(model.beamHeight||"未入力"))+control("boltDepth","ボルト深さ "+(model.boltDepth||"未入力"));
     $("drawing").innerHTML = `<div id="drawing-canvas">${chart}</div><div class="drawing-controls">
-      <div><strong>${model.mode==="outside" && model.direction==="vertical"?"上":"左"}</strong>${seatControl("left")}${control("washer-left",partName("left"))}${model.boltType==="double"?control("leftProjection","最低かかり "+(model.leftProjection||"未入力")):""}</div>
+      <div><strong>${model.mode==="outside" && model.direction==="vertical"?"上":"左"}</strong>${seatControl("left")}${control("washer-left",partName("left"))}${hasNut("left")?control("leftProjection","最低かかり "+(model.leftProjection||"未入力")):""}</div>
       <div><strong>木部</strong>${memberControls}${model.leftSeat==="recess"||model.rightSeat==="recess"?control("recessWidth","座彫り幅 "+(model.recessWidth||"未入力")):""}</div>
-      <div><strong>${model.mode==="outside" && model.direction==="vertical"?"下":"右"}</strong>${seatControl("right")}${control("washer-right",partName("right"))}${control("rightProjection","最低かかり "+(model.rightProjection||"未入力"))}</div>
+      <div><strong>${model.mode==="outside" && model.direction==="vertical"?"下":"右"}</strong>${seatControl("right")}${control("washer-right",partName("right"))}${hasNut("right")?control("rightProjection","最低かかり "+(model.rightProjection||"未入力")):""}</div>
     </div>`;
     // 図形と寸法の実際の範囲へ余白を合わせ、縦図でも空白のために縮小しない。
     const screenSvg = $("drawing").querySelector("svg");
@@ -554,7 +555,7 @@
       ? `穴を逃がす / 芯～芯 ${model.centerDistance||"未入力"} / 外面～穴内側 ${model.boxOffset||"未入力"} mm`
       : model.mode === "outside"
       ? `外ツラ～外ツラ / 部材1 成 ${model.member1Height||"未入力"} / 部材2 成 ${model.member2Height||"未入力"} / 両側座彫り28 mm`
-      : `桁 ${model.beamWidth || "未入力"} × ${model.beamHeight || "未入力"} / ボルト深さ ${model.boltDepth || "未入力"} / 最低かかり量 ${model.boltType === "double" ? "左" + (model.leftProjection || "未入力") + "・" : ""}右${model.rightProjection || "未入力"} mm`;
+      : `桁 ${model.beamWidth || "未入力"} × ${model.beamHeight || "未入力"} / ボルト深さ ${model.boltDepth || "未入力"} / 最低かかり量 ${["left","right"].filter(side=>hasNut(side)).map(side=>(side==="left"?"左":"右")+(model[side+"Projection"]||"未入力")).join("・")} mm`;
     $("file-summary").textContent = model.name;
     if (editorKey) {
       const field = editorKey;
@@ -739,13 +740,17 @@
     lastEditGroup = "";
     if (restoreFocus && anchor) anchor.focus({ preventScroll: true });
   }
+  function hasNut(side) {
+    // 形式を選ぶ前の案内図では、従来どおり右の入力欄を表示する。
+    return model.boltType ? calc.hasNut(model, side) : side === "right";
+  }
   function endValues(quantity, suffix = " mm", separator = " / ") {
     const format = (n) => (n == null ? "未到達" : calc.format(n) + suffix);
     return result.selected == null
       ? "--"
       : model.boltType === "double"
         ? `左 ${format(quantity.left)}${separator}右 ${format(quantity.right)}`
-        : `右 ${format(quantity.right)}`;
+        : hasNut("left") ? `左 ${format(quantity.left)}` : `右 ${format(quantity.right)}`;
   }
   function renderOutput() {
     const focused = focusedField();
@@ -925,7 +930,7 @@
       `穴：左 ${model.leftSeat === "box" ? "ボックス穴" : "座彫り"} / 右 ${model.rightSeat === "box" ? "ボックス穴" : "座彫り"}`,
       "座彫り28 mm / ボックス穴58 × 58 mm / ナット厚さ10 mm",
       `ボルト深さ：外ツラからボルト芯まで ${model.boltDepth} mm`,
-      `最低かかり量：${model.boltType === "double" ? "左 " + model.leftProjection + " / " : ""}右 ${model.rightProjection} mm`,
+      `最低かかり量：${["left","right"].filter(side=>hasNut(side)).map(side=>(side==="left"?"左 ":"右 ")+model[side+"Projection"]).join(" / ")} mm`,
       "かかり量：" + endValues(result.projection),
       "ナットへのかかり：" + $("result-engaged").textContent,
       "ナットからの飛び出し：" + $("result-protruding").textContent,
