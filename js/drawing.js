@@ -60,6 +60,7 @@
       g = { ...r.geometry },
       d = data.dimensions;
     const outside = m.mode === "outside";
+    const offset = m.mode === "offset";
     let leftPositionPending = false;
     if (options.preview) {
       const recessWidth = /^\d+(?:\.\d)?$/.test(String(current.recessWidth))
@@ -82,8 +83,9 @@
           g.column + g.clearance - (m.rightSeat === "recess" ? d.recess : 0);
       }
     }
+    const mirrored = current.mirrored === true;
     const vertical = current.direction === "vertical",
-      width = vertical ? (outside ? 1220 : 750) : 1000;
+      width = vertical ? (outside ? 1220 : offset ? 850 : 750) : 1000;
     const id = options.print
       ? "woodHatch-print"
       : options.compact
@@ -103,10 +105,12 @@
     const washerOuter = (part) => part.outer ?? d.boltDiameter * 2;
     const scale = Math.min(
       760 / (max - min),
-      170 /
+      (offset ? 130 : 170) /
         Math.max(
           outside ? g.recessWidth : g.width,
           g.column ?? 0,
+          g.offset?.crossingWidth ?? 0,
+          g.offset?.seatMemberWidth ?? 0,
           washerOuter(r.washers.left),
           washerOuter(r.washers.right),
           21.9,
@@ -114,7 +118,7 @@
     );
     const origin = 120 + (760 - (max - min) * scale) / 2;
     const X = (x) => origin + (x - min) * scale,
-      axis = outside ? 550 : 250;
+      axis = outside ? 550 : offset ? 320 : 250;
     const outsideHalfLength = 300;
     function endSummary(side) {
       if (r.selected == null) return "かかり量 未選定 / ナット外 未選定";
@@ -160,9 +164,14 @@
           `<g class="diagram-target" role="button" tabindex="0" data-edit="${esc(edit)}" aria-label="${esc(value)}を変更"><title>${esc(value)}を変更</title><rect class="edit-hit" x="${num(left - 10)}" y="${num(y - size - 10)}" width="${num(tw + 20)}" height="${num(Math.max(48, lines.length * size * 1.5 + 14))}" rx="3" fill="transparent"/>`,
         );
       }
+      // 図形の反転を文字側で打ち消し、寸法・入力欄の文字は読める向きを保つ。
+      const readable = mirrored && list === chart;
+      if (readable) list.push(`<g data-readable-text="true" transform="${vertical ? `translate(0 ${num(2*y-size+(lines.length-1)*size*1.5)}) scale(1 -1)` : `translate(${num(2*x)} 0) scale(-1 1)`}">`);
+      const textAnchor = readable && !vertical ? ({start:"end",end:"start"}[anchor] || anchor) : anchor;
       list.push(
-        `<text x="${num(x)}" y="${num(y)}" fill="${color}" font-size="${size}" text-anchor="${anchor}">${lines.map((line, i) => `<tspan x="${num(x)}" dy="${i ? size * 1.5 : 0}">${esc(line)}</tspan>`).join("")}</text>`,
+        `<text x="${num(x)}" y="${num(y)}" fill="${color}" font-size="${size}" text-anchor="${textAnchor}">${lines.map((line, i) => `<tspan x="${num(x)}" dy="${i ? size * 1.5 : 0}">${esc(line)}</tspan>`).join("")}</text>`,
       );
+      if (readable) list.push('</g>');
       if (interactive) list.push("</g>");
       return interactive
         ? Math.max(56, lines.length * size * 1.5 + 24)
@@ -176,7 +185,7 @@
     function rect(x, y, w, h, fill, row = "", stroke = "#516e62", dash = "") {
       const seat = row.endsWith("-seat");
       const edit = seat
-        ? (outside ? "" : row.split("-")[0] + "Seat")
+        ? (outside || offset ? "" : row.split("-")[0] + "Seat")
         : row.startsWith("washer-")
           ? row
           : "";
@@ -210,7 +219,28 @@
     const woodStart = m.leftSeat === "box" ? g.start - 78 : g.start - 28;
     // 箱穴の先は材が続くため、短い省略区間と破断線を置く。材の全長ではない。
     const woodEnd = g.end + (m.rightSeat === "box" ? 78 : 28);
-    if (outside) {
+    if (offset) {
+      const o=g.offset,cw=o.crossingWidth,rw=o.seatMemberWidth,c=o.centerDistance;
+      const redLeft=c-rw/2,redRight=c+rw/2;
+      const reach=Math.max(g.width,cw,rw)*.7;
+      rect(woodStart,-g.width/2,redLeft-woodStart,g.width,"url(#"+id+")","offset-main");
+      rect(-cw/2,-g.width/2-reach,cw,reach,"#e5f4f6","offset-upper");
+      rect(-cw/2,g.width/2,cw,reach,"#e5f4f6","offset-lower");
+      rect(redLeft,-g.width/2-reach,rw,g.width+2*reach,"url(#"+id+")","offset-seat-member");
+      const postHeight=Math.min(cw,g.width);
+      rect(-cw/2,-postHeight/2,cw,postHeight,"url(#"+id+")","offset-column");
+      for(const sign of [-1,1]) line(X(-cw/2),axis-sign*postHeight*scale/2,X(cw/2),axis+sign*postHeight*scale/2);
+      for(const [x,color,key] of [[0,"#169bb6","joint"],[c,"#b23a46","seat"]]){
+        chart.push(`<g data-offset-center="${key}" data-model-x="${x}">`);
+        line(X(x),axis-(g.width/2+reach)*scale-12,X(x),axis+(g.width/2+reach)*scale+12,color,"7 5");
+        chart.push('</g>');
+      }
+      const label=(key,value)=>options.geometryPending ? (current[key] ? "未確定" : "未入力") : fmt(value);
+      dim(0,c,570,"芯～芯 "+label("centerDistance",c),"#476b5e","centerDistance");
+      dim(g.start,-cw/2,635,"外面～穴内側 "+label("boxOffset",o.boxOffset),"#476b5e","boxOffset");
+      dim(-cw/2,cw/2,165,"接合部幅 "+fmt(cw),"#476b5e","column");
+      dim(redLeft,redRight,210,"座彫り側幅 "+fmt(rw),"#476b5e","seatMemberWidth");
+    } else if (outside) {
       // 成と金物は同じ縮尺。未入力の部材長さ方向は破断線で省略する。
       const shownLength = outsideHalfLength * 2 / scale;
       rect(0, -shownLength/2, g.member1Height, shownLength, "url(#"+id+")", "member-1");
@@ -276,7 +306,7 @@
       );
     // 座彫り側は柱の側面・梁の平面として、木部の輪郭を上下へ延ばす。
     for (const side of ["left", "right"]) {
-      if (outside) continue;
+      if (outside || offset) continue;
       if (m[side + "Seat"] !== "recess") continue;
       const left =
           side === "left"
@@ -334,7 +364,7 @@
       dim(
         side === "left" ? face - span : face,
         side === "left" ? face : face + span,
-        outside ? 900 : 380,
+        outside ? 900 : offset ? 500 : 380,
         fmt(span),
       );
       if (options.preview) continue;
@@ -440,7 +470,7 @@
       outside ? heading : chart,
       outside ? width/2 : 500,
       24,
-      outside ? (vertical?"梁の側面・タテボルト":"柱どうし・ヨコボルト")+" / 単位 mm" : "平面・ボルト軸の断面 / 穴φ16・ボルトφ12 / 単位 mm",
+      outside ? (vertical?"梁の側面・タテボルト":"柱どうし・ヨコボルト")+" / 単位 mm" : offset ? "ボックス穴を逃がす・平面 / 穴φ16・ボルトφ12 / 単位 mm" : "平面・ボルト軸の断面 / 穴φ16・ボルトφ12 / 単位 mm",
       outside ? width-40 : 850,
       16,
       "#334b45",
@@ -460,9 +490,15 @@
         15,
       );
     if (outside) text(heading,width/2,56,"外ツラ～外ツラ / 部材長さ方向は省略 / 穴φ16・ボルトφ12",width-40,13,"#5b6878","middle");
-    const startY = vertical ? 1020 : outside ? 1095 : 505;
+    const startY = vertical ? 1020 : outside ? 1095 : offset ? 705 : 505;
     let heights = [];
-    const cols = options.workspace ? [] : outside
+    const cols = options.workspace ? [] : offset
+      ? [
+          {title:"ボックス穴側",lines:["58 × 58 mm",r.washers.left.name+" "+fmt(r.washers.left.axial),m.boltType==="double"?"ナット10":"ナット一体の頭",...(!options.preview&&m.boltType==="double"?endLines("left"):[])]},
+          {title:"ボックス穴を逃がす",lines:["芯～芯 "+fmt(g.offset.centerDistance),"外面～穴内側 "+fmt(g.offset.boxOffset),r.effectiveEquation]},
+          {title:"座彫り側",lines:["座彫り28 / 材幅 "+fmt(g.offset.seatMemberWidth),r.washers.right.name+" "+fmt(r.washers.right.axial),"ナット10",...(!options.preview?endLines("right"):[])]},
+        ]
+      : outside
       ? [
           {title:"部材1",lines:["成 "+fmt(g.member1Height),"座彫り28固定",r.washers.left.name+" "+fmt(r.washers.left.axial),m.boltType==="double"?"ナット10":"ナット一体の頭",...(!options.preview && m.boltType==="double"?endLines("left"):[])]},
           {title:"外ツラ～外ツラ",lines:["全体 "+fmt(g.outsideLength),"有効長 "+fmt(r.effective),r.effectiveEquation]},
@@ -578,10 +614,10 @@
             : text(detail, x, y, value, cw, 15);
       heights.push(y);
     });
-    let bottom = options.workspace ? (vertical ? 1010 : outside ? 1075 : 485) : Math.max(...heights) + 12;
+    let bottom = options.workspace ? (vertical ? 1010 : outside ? 1075 : offset ? 690 : 485) : Math.max(...heights) + 12;
     if (options.print && !vertical) {
       detail.length = 0;
-      let y = outside ? 1095 : 505;
+      let y = outside ? 1095 : offset ? 705 : 505;
       for (const value of [
         "左：" +
           r.washers.left.name +
@@ -645,15 +681,15 @@
       );
     }
     const transform = vertical
-      ? ` transform="translate(${outside ? 1140 : 600}, 10) rotate(90)"`
+      ? ` transform="translate(${outside ? 1140 : offset ? 760 : 600}, 10) rotate(90)"`
       : "";
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${num(bottom + 20)}" role="${options.interactive ? "group" : "img"}" aria-label="穴と木部とボルトの寸法図"
-      data-effective="${options.preview ? "" : r.effective}" data-selected="${options.preview ? "" : (r.selected ?? "")}" data-required="${options.preview ? "" : r.required}" data-hole-diameter="${d.holeDiameter}" data-bolt-diameter="${d.boltDiameter}"${outside ? '' : ` data-bolt-depth="${g.boltDepth}"`}${options.preview ? ' data-preview="true"' : ""}>
+      data-mirrored="${mirrored}" data-effective="${options.preview ? "" : r.effective}" data-selected="${options.preview ? "" : (r.selected ?? "")}" data-required="${options.preview ? "" : r.required}" data-hole-diameter="${d.holeDiameter}" data-bolt-diameter="${d.boltDiameter}"${outside ? '' : ` data-bolt-depth="${g.boltDepth}"`}${options.preview ? ' data-preview="true"' : ""}>
       <title>${options.preview ? "未計算の入力図" : esc(m.name) + " / E " + fmt(r.effective) + " / L " + (r.selected ?? "該当なし")}</title>
       <metadata>${esc(JSON.stringify(options.preview ? { specVersion: data.specVersion, model: current, state: "preview" } : { specVersion: data.specVersion, model: m, result: r }))}</metadata>
       <defs><pattern id="${id}" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="9" height="9" fill="#f1f7f3"/><path d="M-2 9 L9-2 M7 11 L11 7" stroke="#ccd9ca" stroke-width="0.8"/></pattern></defs>
       <rect width="100%" height="100%" fill="white"/>
-      <g font-family="Meiryo, Yu Gothic UI, sans-serif"><g${transform}>${chart.join("")}</g>${heading.join("")}${detail.join("")}</g>
+      <g font-family="Meiryo, Yu Gothic UI, sans-serif"><g data-mirror-chart="${mirrored}"${mirrored ? ` transform="translate(${width} 0) scale(-1 1)"` : ''}><g${transform}>${chart.join("")}</g></g>${heading.join("")}${detail.join("")}</g>
     </svg>`;
   }
   return { render, escape: esc };

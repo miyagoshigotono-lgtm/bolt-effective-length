@@ -45,7 +45,11 @@
       mode: "joint",
       member1Height: "",
       member2Height: "",
+      centerDistance: "",
+      boxOffset: "",
+      seatMemberWidth: "105",
       direction: "horizontal",
+      mirrored: false,
       effective: "277",
       candidate: "auto",
       column: "105",
@@ -92,7 +96,7 @@
     }
     for (const [k, values] of [
       ["boltType", ["", "single", "double"]],
-      ["mode", ["joint", "direct", "outside"]],
+      ["mode", ["joint", "direct", "outside", "offset"]],
       ["direction", ["horizontal", "vertical"]],
       ["leftSeat", ["box", "recess"]],
       ["rightSeat", ["box", "recess"]],
@@ -100,6 +104,15 @@
       if (!values.includes(m[k])) fail(k, "選択内容が不正です。");
     if (m.mode === "outside" && (m.leftSeat !== "recess" || m.rightSeat !== "recess"))
       fail("mode", "外ツラ～外ツラは両側を座彫りにしてください。");
+    if ("mirrored" in m && typeof m.mirrored !== "boolean")
+      fail("mirrored", "左右反転の設定が不正です。");
+    if (m.mode === "offset" && (m.leftSeat !== "box" || m.rightSeat !== "recess"))
+      fail("mode", "穴を逃がすパターンは、ボックス穴と座彫りの組合せです。");
+    for (const key of ["centerDistance", "boxOffset", "seatMemberWidth"]) {
+      if (m.mode !== "offset" && !(key in m)) continue;
+      if (!["string", "number"].includes(typeof m[key]) || String(m[key]).length > 50)
+        fail(key, "オフセット寸法の形式が不正です。");
+    }
     for (const key of ["member1Height", "member2Height"]) {
       if (m.mode !== "outside" && !(key in m)) continue;
       if (!["string", "number"].includes(typeof m[key]) || String(m[key]).length > 50)
@@ -159,7 +172,7 @@
         warnings = [];
       const row = (group, label, n) =>
         breakdown.push({ group, label, value: n / 10 });
-      const column = m.mode === "joint" ? units(m.column, "column") : null;
+      const column = ["joint","offset"].includes(m.mode) ? units(m.column, "column") : null;
       const outside = m.mode === "outside";
       const width = outside ? null : units(m.beamWidth, "beamWidth"),
         height = outside ? null : units(m.beamHeight, "beamHeight");
@@ -180,8 +193,28 @@
         effective,
         member1 = null,
         member2 = null,
-        clearance = null;
-      if (m.mode === "outside") {
+        clearance = null,
+        offset = null;
+      if (m.mode === "offset") {
+        const centerDistance=units(m.centerDistance,"centerDistance",true);
+        const boxOffset=units(m.boxOffset,"boxOffset",true);
+        const seatMemberWidth=units(m.seatMemberWidth,"seatMemberWidth");
+        if (seatMemberWidth <= d.recess*10)
+          fail("seatMemberWidth","座彫り側の材幅は28 mmより大きくしてください。");
+        if (centerDistance < (column+seatMemberWidth)/2)
+          fail("centerDistance","芯～芯の距離が短く、交差する2つの材が重なっています。材幅か芯間距離を確認してください。");
+        // 接合部の芯を0とし、穴の内側を材の外面から離して配置する。
+        start=-column/2-boxOffset;
+        end=centerDistance+seatMemberWidth/2-d.recess*10;
+        effective=end-start;
+        offset={centerDistance:centerDistance/10,boxOffset:boxOffset/10,
+          crossingWidth:column/10,seatMemberWidth:seatMemberWidth/10};
+        row("effective","接合部から座彫り側の芯～芯",centerDistance);
+        row("effective","接合部の半幅",column/2);
+        row("effective","外面からボックス穴の内側",boxOffset);
+        row("effective","座彫り側の半幅",seatMemberWidth/2);
+        row("effective","座彫り",-d.recess*10);
+      } else if (m.mode === "outside") {
         member1 = units(m.member1Height, "member1Height");
         member2 = units(m.member2Height, "member2Height");
         for (const [key, value] of [["member1Height", member1], ["member2Height", member2]])
@@ -401,7 +434,8 @@
         geometry: {
           start: e0,
           end: e1,
-          column: column == null ? null : column / 10,
+          column: m.mode === "joint" ? column / 10 : null,
+          offset,
           member1Height: member1 == null ? null : member1 / 10,
           member2Height: member2 == null ? null : member2 / 10,
           outsideLength: member1 == null ? null : (member1 + member2) / 10,
@@ -418,7 +452,9 @@
           rightWasherFace,
         },
         effectiveEquation:
-          m.mode === "outside"
+          m.mode === "offset"
+            ? "E = " + format(offset.centerDistance) + " + " + format(offset.crossingWidth) + "÷2 + " + format(offset.boxOffset) + " + " + format(offset.seatMemberWidth) + "÷2 − 28 = " + format(effective/10)
+            : m.mode === "outside"
             ? "E = " + format(member1 / 10) + " + " + format(member2 / 10) + " − 28 − 28 = " + format(effective / 10)
             : m.mode === "direct"
             ? "E = " + format(effective / 10)
@@ -466,6 +502,11 @@
   }
   function upgradeModel(model, data) {
     const m = clone(model);
+    if (m && typeof m === "object" && !("mirrored" in m)) m.mirrored = false;
+    if (m && typeof m === "object" && m.mode !== "offset") {
+      for (const [key,value] of Object.entries({centerDistance:"",boxOffset:"",seatMemberWidth:"105"}))
+        if (!(key in m)) m[key]=value;
+    }
     if (m?.specVersion === "2026-10-08-wood") {
       // 旧画面で深さが二重入力されていた場合、異なる値を勝手に選ばない。
       if (

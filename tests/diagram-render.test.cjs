@@ -9,6 +9,34 @@ const drawing = require("../js/drawing.js");
 const data = require("../data/defaults.json");
 const out = path.join(__dirname, "diagram-output");
 
+test('穴を逃がす平面の芯間・外面からの離れ・穴径・柱は同じ縮尺で画面と出力へ描く',()=>{
+  for(const boltType of ['single','double'])for(const direction of ['horizontal','vertical'])for(const mirrored of [false,true])for(const options of [{compact:true,workspace:true,interactive:true},{compact:true,print:true},{}]){
+    const m={...calc.createModel(data),mode:'offset',leftSeat:'box',rightSeat:'recess',boltType,direction,mirrored,centerDistance:'200',boxOffset:'100',column:'120',seatMemberWidth:'90'};
+    const r=calc.calculate(m,data);assert.equal(r.ok,true);
+    const dom=new JSDOM(drawing.render(r,data,options),{contentType:'image/svg+xml'});
+    try{
+      const doc=dom.window.document,attr=(el,key)=>Number(el.getAttribute(key));
+      const box=doc.querySelector('[data-row="left-seat"]'),washer=doc.querySelector('[data-row="washer-left"]');
+      const scale=attr(washer,'width')/r.washers.left.axial;
+      const left=doc.querySelector('[data-offset-center="joint"] line'),right=doc.querySelector('[data-offset-center="seat"] line');
+      const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.03,`${actual} != ${expected}`);
+      near((attr(right,'x1')-attr(left,'x1'))/scale,200);
+      near((attr(left,'x1')-attr(box,'x')-attr(box,'width'))/scale-60,100);
+      near(attr(box,'width')/scale,58);near(attr(box,'height')/scale,58);
+      near(attr(doc.querySelector('[data-row="right-seat"]'),'width')/scale,28);
+      near(attr(doc.querySelector('[data-row="bolt-hole"]'),'height')/scale,16);
+      const post=doc.querySelector('[data-row="offset-column"]');near(attr(post,'width')/scale,120);
+      assert.ok(doc.querySelector('[data-row="offset-upper"]'));assert.ok(doc.querySelector('[data-row="offset-lower"]'));
+      assert.equal(doc.documentElement.dataset.mirrored,String(mirrored));
+      assert.ok(!/NaN|Infinity/.test(doc.documentElement.outerHTML));
+      if(mirrored){
+        assert.ok(doc.querySelector('[data-mirror-chart="true"]'));
+        for(const text of doc.querySelectorAll('[data-mirror-chart] text'))assert.ok(text.parentElement.hasAttribute('data-readable-text'));
+      }
+    }finally{dom.window.close();}
+  }
+});
+
 test("通常・外ツラの木部の通し穴は16 mm、ボルト軸は12 mmで片側2 mmのすき間を描く", () => {
   for (const mode of ["joint", "direct", "outside"])
     for (const [leftSeat,rightSeat] of mode==="outside" ? [["recess","recess"]] : [["box","box"],["box","recess"],["recess","box"],["recess","recess"]])

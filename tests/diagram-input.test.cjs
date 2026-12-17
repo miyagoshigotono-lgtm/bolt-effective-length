@@ -155,7 +155,7 @@ test("最初から入力図を表示し、詳細・保存メモ・添付資料�
   assert.equal(a.result().effective, 292);
 });
 
-test("パターンタブの開閉だけでは入力・計算・保存を変えず、通常と外ツラの2種類を選べる", (t) => {
+test("パターンタブの開閉だけでは入力・計算・保存を変えず、3種類を選べる", (t) => {
   const a = setup(t);
   a.type();
   const before = JSON.stringify(a.model());
@@ -166,7 +166,7 @@ test("パターンタブの開閉だけでは入力・計算・保存を変え�
   assert.equal(a.get("#joint-pattern-panel").hidden, false);
   assert.equal(a.get("#joint-tab-pattern").getAttribute("aria-selected"), "true");
   assert.equal(a.get("#diagram-editor").hidden, true);
-  assert.deepEqual([...a.get("#joint-pattern-list").querySelectorAll("button")].map(el=>el.dataset.pattern),["standard","outside"]);
+  assert.deepEqual([...a.get("#joint-pattern-list").querySelectorAll("button")].map(el=>el.dataset.pattern),["standard","outside","offset"]);
   assert.equal(a.get("#joint-pattern-list").querySelectorAll("input,select").length, 0);
   assert.equal(a.get("#drawing svg").dataset.effective, "277");
   assert.equal(a.get("#catalog").children.length, 18);
@@ -176,6 +176,53 @@ test("パターンタブの開閉だけでは入力・計算・保存を変え�
   assert.equal(a.get("#joint-input-panel").hidden, false);
   assert.equal(a.get("#joint-pattern-panel").hidden, true);
   assert.equal(a.doc.activeElement, a.get("#joint-tab-input"));
+});
+
+test('左右反転は計算と候補を変えず、図入力・保存復元・取り消し・印刷へ引き継ぐ',t=>{
+  const a=setup(t);a.type('single');
+  const original=a.result(),geometry=JSON.stringify(original.geometry);
+  a.click('#mirror-drawing');
+  assert.equal(a.model().mirrored,true);assert.equal(a.get('#mirror-drawing').getAttribute('aria-pressed'),'true');
+  assert.equal(a.get('#drawing svg').dataset.mirrored,'true');
+  assert.equal(a.get('#print-drawing svg').dataset.mirrored,'true');
+  assert.equal(JSON.stringify(a.result().geometry),geometry);
+  assert.equal(a.result().selected,original.selected);
+  assert.ok(a.get('#drawing [data-readable-text]').getAttribute('transform').includes('scale(-1 1)'));
+  a.open('column');a.input('#diagram-value','120');
+  assert.equal(a.result().effective,292);assert.equal(a.model().mirrored,true);
+  a.click('#close-diagram');a.save('反転確認');
+  const restored=setup(t,JSON.parse(a.w.localStorage.getItem(workspaceKey)));
+  assert.equal(restored.model().mirrored,true);assert.equal(restored.result().effective,292);
+  restored.click('#mirror-drawing');assert.equal(restored.model().mirrored,false);
+  restored.click('#undo');assert.equal(restored.model().mirrored,true);
+  restored.change('#direction','vertical');
+  assert.ok(restored.get('#drawing [data-readable-text]').getAttribute('transform').includes('scale(1 -1)'));
+  restored.click('#mirror-drawing');assert.equal(restored.get('#drawing svg').dataset.mirrored,'false');
+});
+
+test('穴を逃がすパターンの2入力と図編集が計算・保存・印刷・反転へ追従する',async t=>{
+  const a=setup(t);a.type('double');a.click('#joint-tab-pattern');a.click('[data-pattern="offset"]');
+  assert.equal(a.model().mode,'offset');assert.equal(a.model().centerDistance,'');assert.equal(a.model().boxOffset,'');
+  assert.equal(a.get('#offset-fields').hidden,false);assert.equal(a.get('#standard-input-method').hidden,true);
+  assert.equal(a.get('#drawing svg').dataset.preview,'true');
+  assert.ok(a.doc.querySelector('[data-row="offset-column"]'));
+  assert.equal(a.doc.querySelector('#drawing [data-row="bolt"]'),null);
+  assert.equal(a.doc.querySelector('#drawing [data-edit="leftSeat"]'),null);
+  a.input('#centerDistance','200');assert.equal(a.result().ok,false);
+  a.input('#boxOffset','100');assert.equal(a.result().effective,377);assert.equal(a.result().selected,420);
+  a.open('boxOffset');a.input('#diagram-value','101');assert.equal(a.result().effective,378);
+  a.click('#mirror-drawing');assert.equal(a.get('#drawing svg').dataset.mirrored,'true');
+  assert.equal(a.get('#print-drawing svg').dataset.effective,'378');assert.equal(a.get('#print-drawing svg').dataset.mirrored,'true');
+  a.save('穴逃がし検証');const restored=setup(t,JSON.parse(a.w.localStorage.getItem(workspaceKey)));
+  assert.equal(restored.model().boxOffset,'101');assert.equal(restored.model().mirrored,true);assert.equal(restored.result().effective,378);
+  restored.click('#download-svg');assert.match(await restored.downloads.at(-1).text(),/data-offset-center/);
+  restored.input('#boxOffset','');assert.equal(restored.result().ok,false);assert.equal(restored.get('#drawing svg').dataset.preview,'true');
+  assert.equal(restored.doc.querySelector('#drawing [data-row="bolt"]'),null);
+  restored.click('#joint-tab-pattern');restored.click('[data-pattern="standard"]');
+  assert.equal(restored.model().mode,'direct');assert.equal(restored.get('#offset-fields').hidden,true);
+  restored.click('#joint-tab-pattern');restored.click('[data-pattern="outside"]');
+  assert.equal(restored.model().mode,'outside');assert.equal(restored.get('[data-pattern="outside"]').getAttribute('aria-pressed'),'true');
+  assert.equal(restored.get('[data-pattern="offset"]').getAttribute('aria-pressed'),'false');
 });
 
 test("外ツラを選ぶと成2欄を空欄で開き、座彫りを固定してタテ・ヨコで同じ有効長を出す", (t) => {
