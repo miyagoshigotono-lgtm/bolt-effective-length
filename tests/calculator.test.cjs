@@ -19,6 +19,36 @@ function run(m) {
   assert.equal(r.ok, true, JSON.stringify(r));
   return r;
 }
+test('穴を逃がす平面は芯間と両材の外面から座金面を求め、片引き・両引きの選定へ使う',()=>{
+  for(const boltType of ['single','double']) for(const [centerDistance,boxOffset,column,seatMemberWidth,start,end] of [
+    ['200','100','105','105',-152.5,224.5],['150','40','120','90',-100,167],
+    ['105','0','105','105',-52.5,129.5],['200.1','100.1','105.1','120.1',-152.65,232.15]
+  ]){
+    const m={...model(boltType),mode:'offset',leftSeat:'box',rightSeat:'recess',centerDistance,boxOffset,column,seatMemberWidth};
+    const r=run(m);assert.ok(Math.abs(r.geometry.start-start)<1e-9);assert.ok(Math.abs(r.geometry.end-end)<1e-9);
+    assert.ok(Math.abs(r.effective-(end-start))<1e-9);
+    assert.ok(Math.abs((-Number(column)/2)-r.geometry.start-Number(boxOffset))<1e-9);
+    assert.equal(r.selected,data.catalogs[boltType].lengths.find(length=>length>=r.required));
+    assert.ok(Math.abs(r.required-(r.effective+9+(boltType==='double'?20:10)))<1e-9);
+    const document=calc.exportDocument({...m,mirrored:true},data);
+    const restored=calc.importDocument(document,data);assert.equal(restored.mode,'offset');assert.equal(restored.mirrored,true);
+    assert.equal(run(restored).effective,r.effective);
+  }
+});
+
+test('穴を逃がす寸法の空欄・重なり・座彫り境界を拒否し、旧保存は通常のまま開く',()=>{
+  const m={...model(),mode:'offset',leftSeat:'box',rightSeat:'recess',centerDistance:'200',boxOffset:'100'};
+  for(const [key,value,field] of [['centerDistance','','centerDistance'],['boxOffset','','boxOffset'],['boxOffset','1.01','boxOffset'],['centerDistance','104.9','centerDistance'],['seatMemberWidth','28','seatMemberWidth'],['leftSeat','recess','mode'],['rightSeat','box','mode']]){
+    const r=calc.calculate({...m,[key]:value},data);assert.equal(r.ok,false);assert.equal(r.errors[0].field,field);
+  }
+  const original=model(),document=calc.exportDocument(original,data);
+  for(const key of ['centerDistance','boxOffset','seatMemberWidth','mirrored'])delete document.model[key];
+  const before=JSON.stringify(document),restored=calc.importDocument(document,data);
+  assert.equal(restored.mode,'joint');assert.equal(restored.mirrored,false);assert.equal(run(restored).effective,277);
+  assert.equal(JSON.stringify(document),before);
+  assert.equal(calc.calculate({...m,mirrored:'true'},data).ok,false);
+});
+
 test("柱105 − 座彫り28 + 逃げ200 = 有効長277", () => {
   const r = run(model());
   assert.equal(r.effective, 277);

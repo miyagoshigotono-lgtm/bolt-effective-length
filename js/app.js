@@ -211,11 +211,18 @@
   $("joint-pattern-list").addEventListener("click", event => {
     const pattern = event.target.closest("[data-pattern]")?.dataset.pattern;
     if (!pattern) return;
-    if (pattern === "outside") {
+    if (pattern === "offset") {
+      if(model.mode !== "offset") model.direction="horizontal";
+      model.mode="offset";
+      model.leftSeat="box";model.rightSeat="recess";
+    } else if (pattern === "outside") {
       if (model.mode !== "outside") model.direction = "vertical";
       model.mode = "outside";
       model.leftSeat = model.rightSeat = "recess";
-    } else if (model.mode === "outside") model.mode = "joint";
+    } else if (["outside","offset"].includes(model.mode)) {
+      if(result.ok) model.effective=calc.format(result.effective);
+      model.mode=model.leftSeat==="box"?"direct":"joint";
+    }
     renderForm();
     selectJointTab($("joint-tab-input"));
   });
@@ -246,7 +253,7 @@
       // 0.1 mm単位の整数で増減し、小数部分を丸めない。
       const next = calc.units(input.value, key, true) + direction * 10;
       const minimum =
-        key === "clearance"
+        ["clearance","boxOffset"].includes(key)
           ? 0
           : ["leftProjection", "rightProjection"].includes(key)
             ? data.selectionRules.minimumProjection * 10
@@ -347,11 +354,12 @@
     useDirectLengthForBox(model);
     if (
       (editorKey === "effective" && model.mode !== "direct") ||
-      (["column", "clearance", "leftBoxPosition"].includes(editorKey) &&
-        model.mode !== "joint") ||
+      (editorKey === "column" && !["joint","offset"].includes(model.mode)) ||
+      (["clearance", "leftBoxPosition"].includes(editorKey) && model.mode !== "joint") ||
       (editorKey === "leftBoxPosition" && model.leftSeat !== "box") ||
       (editorKey === "leftProjection" && model.boltType !== "double") ||
-      (["member1Height","member2Height"].includes(editorKey) && model.mode !== "outside")
+      (["member1Height","member2Height"].includes(editorKey) && model.mode !== "outside") ||
+      (["centerDistance","boxOffset","seatMemberWidth"].includes(editorKey) && model.mode !== "offset")
     )
       closeEditor(false);
     for (const id of [
@@ -372,6 +380,9 @@
       "rightProjection",
       "member1Height",
       "member2Height",
+      "centerDistance",
+      "boxOffset",
+      "seatMemberWidth",
     ])
       setValue(id, model[id]);
     for (const name of ["boltType", "mode"])
@@ -383,13 +394,14 @@
     jointMode.parentElement.title = jointMode.disabled ? "左がボックス穴のときは、有効長を直接入力します。" : "";
     $("direct-fields").hidden = model.mode !== "direct";
     $("joint-fields").hidden = model.mode !== "joint";
-    $("standard-input-method").hidden = model.mode === "outside";
+    $("standard-input-method").hidden = ["outside","offset"].includes(model.mode);
+    $("offset-fields").hidden = model.mode !== "offset";
     $("outside-fields").hidden = model.mode !== "outside";
     document.body.classList.toggle("outside-pattern", model.mode === "outside");
     $("mirror-drawing").setAttribute("aria-pressed", String(model.mirrored === true));
     $("mirror-drawing").textContent = model.mirrored ? "左右反転中" : "左右反転";
     for (const button of $("joint-pattern-list").querySelectorAll("[data-pattern]"))
-      button.setAttribute("aria-pressed", String((button.dataset.pattern === "outside") === (model.mode === "outside")));
+      button.setAttribute("aria-pressed", String(button.dataset.pattern === (["outside","offset"].includes(model.mode) ? model.mode : "standard")));
     $("clearance-title").textContent =
       model.rightSeat === "box"
         ? "柱の右面から右の穴の内側まで"
@@ -474,7 +486,7 @@
       const reference = calc.calculate({ ...clone(lastDiagram.input), mode: "direct", effective: calc.format(lastDiagram.effective) }, data);
       if (reference.ok) lastDiagram = reference;
     }
-    if (!draft.ok && model.mode !== "outside" && lastDiagram.input.mode === "outside") {
+    if (!draft.ok && !["outside","offset"].includes(model.mode) && ["outside","offset"].includes(lastDiagram.input.mode)) {
       // 通常へ戻ったときは、外ツラ用の参考図を引き継がない。
       const reference = calc.calculate({ ...calc.createModel(data), mode:model.mode, boltType:model.boltType||"double" }, data);
       if (reference.ok) lastDiagram = reference;
@@ -490,6 +502,17 @@
         mode:"outside", leftSeat:"recess", rightSeat:"recess" }, data);
       if (reference.ok) lastDiagram = reference;
     }
+    if (!draft.ok && model.mode === "offset") {
+      // 途中入力は参考図の寸法だけ補い、実際の入力・結果には戻さない。
+      const referenceModel={...calc.createModel(data),...clone(model),mode:"offset",leftSeat:"box",rightSeat:"recess",boltType:model.boltType||"double",candidate:"auto"};
+      for(const [key,fallback] of Object.entries({centerDistance:"200",boxOffset:"100",seatMemberWidth:"105",column:"105",beamWidth:"105",beamHeight:"105",boltDepth:"52",recessWidth:"60"})){
+        try{calc.units(referenceModel[key],key,["boxOffset","centerDistance"].includes(key));}
+        catch{referenceModel[key]=fallback;}
+      }
+      let reference=calc.calculate(referenceModel,data);
+      if(!reference.ok) reference=calc.calculate({...calc.createModel(data),mode:"offset",leftSeat:"box",rightSeat:"recess",boltType:model.boltType||"double",centerDistance:"200",boxOffset:"100"},data);
+      if(reference.ok) lastDiagram=reference;
+    }
     const chart = drawing.render(lastDiagram, data, {
       compact: true,
       interactive: true,
@@ -501,9 +524,10 @@
     const control = (key,label) => `<button type="button" data-edit="${key}" aria-label="${esc(label)}を変更">${esc(label)}</button>`;
     const partName = side => data.parts.find(part=>part.id===model.washers[side].partId).name;
     const seatName = side => model[side+"Seat"]==="box" ? "ボックス穴 58角" : "座彫り 28";
-    const seatControl = side => model.mode === "outside" ? '<span class="fixed-dimensions">座彫り28固定</span>' : control(side+"Seat",seatName(side));
+    const seatControl = side => ["outside","offset"].includes(model.mode) ? `<span class="fixed-dimensions">${seatName(side)}固定</span>` : control(side+"Seat",seatName(side));
     const memberControls = model.mode === "outside"
       ? control("member1Height","部材1 成 "+(model.member1Height||"未入力"))+control("member2Height","部材2 成 "+(model.member2Height||"未入力"))
+      : model.mode === "offset" ? control("column","接合部幅 "+model.column)+control("seatMemberWidth","座彫り側幅 "+model.seatMemberWidth)+control("beamWidth","通し材幅 "+model.beamWidth)+control("beamHeight","高さ "+model.beamHeight)+control("boltDepth","ボルト深さ "+model.boltDepth)
       : control("beamWidth","幅 "+(model.beamWidth||"未入力"))+control("beamHeight","高さ "+(model.beamHeight||"未入力"))+control("boltDepth","ボルト深さ "+(model.boltDepth||"未入力"));
     $("drawing").innerHTML = `<div id="drawing-canvas">${chart}</div><div class="drawing-controls">
       <div><strong>${model.mode==="outside" && model.direction==="vertical"?"上":"左"}</strong>${seatControl("left")}${control("washer-left",partName("left"))}${model.boltType==="double"?control("leftProjection","最低かかり "+(model.leftProjection||"未入力")):""}</div>
@@ -526,7 +550,9 @@
       : !model.boltType
         ? "ボルト未選択"
         : "入力中の参考図・未計算";
-    $("dimension-summary").textContent = model.mode === "outside"
+    $("dimension-summary").textContent = model.mode === "offset"
+      ? `穴を逃がす / 芯～芯 ${model.centerDistance||"未入力"} / 外面～穴内側 ${model.boxOffset||"未入力"} mm`
+      : model.mode === "outside"
       ? `外ツラ～外ツラ / 部材1 成 ${model.member1Height||"未入力"} / 部材2 成 ${model.member2Height||"未入力"} / 両側座彫り28 mm`
       : `桁 ${model.beamWidth || "未入力"} × ${model.beamHeight || "未入力"} / ボルト深さ ${model.boltDepth || "未入力"} / 最低かかり量 ${model.boltType === "double" ? "左" + (model.leftProjection || "未入力") + "・" : ""}右${model.rightProjection || "未入力"} mm`;
     $("file-summary").textContent = model.name;
@@ -542,7 +568,7 @@
           .join(" ") || "";
       if (!field.startsWith("washer-") && !field.endsWith("Seat")) {
         try {
-          calc.units(model[field], field, field === "clearance");
+          calc.units(model[field], field, ["clearance","boxOffset","centerDistance"].includes(field));
         } catch (error) {
           $("diagram-error").textContent = error.message;
         }
@@ -633,9 +659,9 @@
     editor.dataset.placement = placement;
   }
   function openEditor(key, target = null) {
-    if (model.mode === "outside" && ["leftSeat","rightSeat"].includes(key)) return;
+    if (["outside","offset"].includes(model.mode) && ["leftSeat","rightSeat"].includes(key)) return;
     const titles = {
-      column: model.leftSeat === "box" ? "梁側の基準幅" : "柱の幅",
+      column: model.mode === "offset" ? "接合部の幅（柱・交差する梁）" : model.leftSeat === "box" ? "梁側の基準幅" : "柱の幅",
       clearance:
         model.rightSeat === "box"
           ? "柱から右の穴まで（内側）"
@@ -653,6 +679,9 @@
       rightProjection: "右の最低かかり量",
       member1Height: "部材1の成",
       member2Height: "部材2の成",
+      centerDistance: "接合部～座彫り側の芯～芯",
+      boxOffset: "材の外面～ボックス穴の内側（座金が当たる面）",
+      seatMemberWidth: "座彫り側の材幅",
     };
     if (!titles[key]) return;
     editorKey = key;
@@ -915,6 +944,8 @@
       if (model.leftSeat === "box")
         lines.push("柱の左端〜左の穴の内側：" + model.leftBoxPosition + " mm");
     }
+    if(model.mode === "offset") lines.push(`パターン：ボックス穴を逃がす（平面） / 芯～芯 ${model.centerDistance} / 外面～穴内側 ${model.boxOffset} mm`, `接合部幅 ${model.column} / 座彫り側幅 ${model.seatMemberWidth} mm`);
+    if(model.mirrored) lines.push("左右反転表示（左右の入力名は元の図が基準）");
     lines.push(`ボルト穴径 ${data.dimensions.holeDiameter} mm / ボルト径 ${data.dimensions.boltDiameter} mm`);
     for (const side of ["left", "right"]) {
       const p = result.washers[side];
@@ -1167,6 +1198,9 @@
     "rightProjection",
     "member1Height",
     "member2Height",
+    "centerDistance",
+    "boxOffset",
+    "seatMemberWidth",
   ])
     $(id).addEventListener("input", (event) => {
       model[id] = event.target.value;

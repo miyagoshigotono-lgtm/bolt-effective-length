@@ -8,12 +8,12 @@
       content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file:; img-src 'self' file: data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'"
     />
     <title>ボルト有効長</title>
-    <link rel="stylesheet" href="styles.css?v=20261116-3" />
+    <link rel="stylesheet" href="styles.css?v=20261217-1" />
     <script src="vendor/lucide.min.js" defer></script>
     <script src="js/defaults.js?v=20261117-1" defer></script>
-    <script src="js/calculator.js?v=20261117-1" defer></script>
-    <script src="js/drawing.js?v=20261116-2" defer></script>
-    <script src="js/app.js?v=20261116-3" defer></script>
+    <script src="js/calculator.js?v=20261217-1" defer></script>
+    <script src="js/drawing.js?v=20261217-1" defer></script>
+    <script src="js/app.js?v=20261217-1" defer></script>
   </head>
   <body>
     <main class="workspace">
@@ -110,6 +110,15 @@
             ></label
           >
         </fieldset>
+        <fieldset id="offset-fields" hidden>
+          <legend>ボックス穴を逃がす（平面）</legend>
+          <div class="outside-sizes">
+          <label class="field">接合部～座彫り側の芯～芯<span class="unit">mm</span><input id="centerDistance" type="text" inputmode="decimal" autocomplete="off" placeholder="入力" /></label>
+          <label class="field">材の外面～ボックス穴の内側<span class="unit">mm</span><input id="boxOffset" type="text" inputmode="decimal" autocomplete="off" placeholder="入力" /></label>
+          </div>
+          <p class="hint">ボックス穴の内側は、座金が当たる面です。材幅は図の数値から変更できます。</p>
+          <div hidden><label class="field">座彫り側の材幅<span class="unit">mm</span><input id="seatMemberWidth" type="text" inputmode="decimal" /></label></div>
+        </fieldset>
         <fieldset id="outside-fields" hidden>
           <legend>外ツラ～外ツラ</legend>
           <div class="outside-sizes">
@@ -123,6 +132,7 @@
           <div id="joint-pattern-list">
             <button type="button" data-pattern="standard" aria-pressed="true"><strong>通常</strong><span>柱と梁・穴の位置／有効長から入力</span></button>
             <button type="button" data-pattern="outside" aria-pressed="false"><strong>外ツラ～外ツラ</strong><span>2部材を接して配置・両側座彫り28 mm</span></button>
+            <button type="button" data-pattern="offset" aria-pressed="false"><strong>ボックス穴を逃がす（平面）</strong><span>両側から梁が入る接合部・柱を避けて穴をずらす</span></button>
           </div>
         </section>
       </aside>
