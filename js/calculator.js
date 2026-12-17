@@ -46,6 +46,7 @@
       member1Height: "",
       member2Height: "",
       direction: "horizontal",
+      mirrored: false,
       effective: "277",
       candidate: "auto",
       column: "105",
@@ -100,6 +101,8 @@
       if (!values.includes(m[k])) fail(k, "選択内容が不正です。");
     if (m.mode === "outside" && (m.leftSeat !== "recess" || m.rightSeat !== "recess"))
       fail("mode", "外ツラ～外ツラは両側を座彫りにしてください。");
+    if ("mirrored" in m && typeof m.mirrored !== "boolean")
+      fail("mirrored", "左右反転の設定が不正です。");
     for (const key of ["member1Height", "member2Height"]) {
       if (m.mode !== "outside" && !(key in m)) continue;
       if (!["string", "number"].includes(typeof m[key]) || String(m[key]).length > 50)
@@ -466,6 +469,7 @@
   }
   function upgradeModel(model, data) {
     const m = clone(model);
+    if (m && typeof m === "object" && !("mirrored" in m)) m.mirrored = false;
     if (m?.specVersion === "2026-10-08-wood") {
       // 旧画面で深さが二重入力されていた場合、異なる値を勝手に選ばない。
       if (

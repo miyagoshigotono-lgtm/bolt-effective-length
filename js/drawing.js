@@ -82,6 +82,7 @@
           g.column + g.clearance - (m.rightSeat === "recess" ? d.recess : 0);
       }
     }
+    const mirrored = current.mirrored === true;
     const vertical = current.direction === "vertical",
       width = vertical ? (outside ? 1220 : 750) : 1000;
     const id = options.print
@@ -160,9 +161,14 @@
           `<g class="diagram-target" role="button" tabindex="0" data-edit="${esc(edit)}" aria-label="${esc(value)}を変更"><title>${esc(value)}を変更</title><rect class="edit-hit" x="${num(left - 10)}" y="${num(y - size - 10)}" width="${num(tw + 20)}" height="${num(Math.max(48, lines.length * size * 1.5 + 14))}" rx="3" fill="transparent"/>`,
         );
       }
+      // 図形の反転を文字側で打ち消し、寸法・入力欄の文字は読める向きを保つ。
+      const readable = mirrored && list === chart;
+      if (readable) list.push(`<g data-readable-text="true" transform="${vertical ? `translate(0 ${num(2*y-size+(lines.length-1)*size*1.5)}) scale(1 -1)` : `translate(${num(2*x)} 0) scale(-1 1)`}">`);
+      const textAnchor = readable && !vertical ? ({start:"end",end:"start"}[anchor] || anchor) : anchor;
       list.push(
-        `<text x="${num(x)}" y="${num(y)}" fill="${color}" font-size="${size}" text-anchor="${anchor}">${lines.map((line, i) => `<tspan x="${num(x)}" dy="${i ? size * 1.5 : 0}">${esc(line)}</tspan>`).join("")}</text>`,
+        `<text x="${num(x)}" y="${num(y)}" fill="${color}" font-size="${size}" text-anchor="${textAnchor}">${lines.map((line, i) => `<tspan x="${num(x)}" dy="${i ? size * 1.5 : 0}">${esc(line)}</tspan>`).join("")}</text>`,
       );
+      if (readable) list.push('</g>');
       if (interactive) list.push("</g>");
       return interactive
         ? Math.max(56, lines.length * size * 1.5 + 24)
@@ -648,12 +654,12 @@
       ? ` transform="translate(${outside ? 1140 : 600}, 10) rotate(90)"`
       : "";
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${num(bottom + 20)}" role="${options.interactive ? "group" : "img"}" aria-label="穴と木部とボルトの寸法図"
-      data-effective="${options.preview ? "" : r.effective}" data-selected="${options.preview ? "" : (r.selected ?? "")}" data-required="${options.preview ? "" : r.required}" data-hole-diameter="${d.holeDiameter}" data-bolt-diameter="${d.boltDiameter}"${outside ? '' : ` data-bolt-depth="${g.boltDepth}"`}${options.preview ? ' data-preview="true"' : ""}>
+      data-mirrored="${mirrored}" data-effective="${options.preview ? "" : r.effective}" data-selected="${options.preview ? "" : (r.selected ?? "")}" data-required="${options.preview ? "" : r.required}" data-hole-diameter="${d.holeDiameter}" data-bolt-diameter="${d.boltDiameter}"${outside ? '' : ` data-bolt-depth="${g.boltDepth}"`}${options.preview ? ' data-preview="true"' : ""}>
       <title>${options.preview ? "未計算の入力図" : esc(m.name) + " / E " + fmt(r.effective) + " / L " + (r.selected ?? "該当なし")}</title>
       <metadata>${esc(JSON.stringify(options.preview ? { specVersion: data.specVersion, model: current, state: "preview" } : { specVersion: data.specVersion, model: m, result: r }))}</metadata>
       <defs><pattern id="${id}" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="9" height="9" fill="#f1f7f3"/><path d="M-2 9 L9-2 M7 11 L11 7" stroke="#ccd9ca" stroke-width="0.8"/></pattern></defs>
       <rect width="100%" height="100%" fill="white"/>
-      <g font-family="Meiryo, Yu Gothic UI, sans-serif"><g${transform}>${chart.join("")}</g>${heading.join("")}${detail.join("")}</g>
+      <g font-family="Meiryo, Yu Gothic UI, sans-serif"><g data-mirror-chart="${mirrored}"${mirrored ? ` transform="translate(${width} 0) scale(-1 1)"` : ''}><g${transform}>${chart.join("")}</g></g>${heading.join("")}${detail.join("")}</g>
     </svg>`;
   }
   return { render, escape: esc };

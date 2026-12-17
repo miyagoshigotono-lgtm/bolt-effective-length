@@ -386,6 +386,8 @@
     $("standard-input-method").hidden = model.mode === "outside";
     $("outside-fields").hidden = model.mode !== "outside";
     document.body.classList.toggle("outside-pattern", model.mode === "outside");
+    $("mirror-drawing").setAttribute("aria-pressed", String(model.mirrored === true));
+    $("mirror-drawing").textContent = model.mirrored ? "左右反転中" : "左右反転";
     for (const button of $("joint-pattern-list").querySelectorAll("[data-pattern]"))
       button.setAttribute("aria-pressed", String((button.dataset.pattern === "outside") === (model.mode === "outside")));
     $("clearance-title").textContent =
@@ -1309,6 +1311,10 @@
     renderOutput();
   });
   $("zoom-reset").addEventListener("click", applyZoom);
+  $("mirror-drawing").addEventListener("click", () => {
+    model.mirrored = !model.mirrored;
+    renderForm();
+  });
   $("download-svg").addEventListener("click", () => {
     if (svg) download(svg, "image/svg+xml", filename("svg", "-section"));
   });

@@ -178,6 +178,28 @@ test("パターンタブの開閉だけでは入力・計算・保存を変え�
   assert.equal(a.doc.activeElement, a.get("#joint-tab-input"));
 });
 
+test('左右反転は計算と候補を変えず、図入力・保存復元・取り消し・印刷へ引き継ぐ',t=>{
+  const a=setup(t);a.type('single');
+  const original=a.result(),geometry=JSON.stringify(original.geometry);
+  a.click('#mirror-drawing');
+  assert.equal(a.model().mirrored,true);assert.equal(a.get('#mirror-drawing').getAttribute('aria-pressed'),'true');
+  assert.equal(a.get('#drawing svg').dataset.mirrored,'true');
+  assert.equal(a.get('#print-drawing svg').dataset.mirrored,'true');
+  assert.equal(JSON.stringify(a.result().geometry),geometry);
+  assert.equal(a.result().selected,original.selected);
+  assert.ok(a.get('#drawing [data-readable-text]').getAttribute('transform').includes('scale(-1 1)'));
+  a.open('column');a.input('#diagram-value','120');
+  assert.equal(a.result().effective,292);assert.equal(a.model().mirrored,true);
+  a.click('#close-diagram');a.save('反転確認');
+  const restored=setup(t,JSON.parse(a.w.localStorage.getItem(workspaceKey)));
+  assert.equal(restored.model().mirrored,true);assert.equal(restored.result().effective,292);
+  restored.click('#mirror-drawing');assert.equal(restored.model().mirrored,false);
+  restored.click('#undo');assert.equal(restored.model().mirrored,true);
+  restored.change('#direction','vertical');
+  assert.ok(restored.get('#drawing [data-readable-text]').getAttribute('transform').includes('scale(1 -1)'));
+  restored.click('#mirror-drawing');assert.equal(restored.get('#drawing svg').dataset.mirrored,'false');
+});
+
 test("外ツラを選ぶと成2欄を空欄で開き、座彫りを固定してタテ・ヨコで同じ有効長を出す", (t) => {
   const a=setup(t);
   a.type('single');
