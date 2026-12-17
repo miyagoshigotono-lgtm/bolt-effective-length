@@ -312,11 +312,11 @@
           fail(side + "Projection", "かかり量は10 mm以上で入力してください。");
         return n;
       }
-      const leftT = m.boltType === "double" ? projectionMinimum("left") : 0,
-        rightT = projectionMinimum("right");
+      const leftT = hasNut(m, "left") ? projectionMinimum("left") : 0,
+        rightT = hasNut(m, "right") ? projectionMinimum("right") : 0;
       const nuts = m.boltType === "double" ? 2 : 1;
       if (leftT) row("end", "左の最低かかり量", leftT);
-      row("end", "右の最低かかり量", rightT);
+      if (rightT) row("end", "右の最低かかり量", rightT);
       const core =
         units(washer.left.axial, "washer-left-axial") +
         effective +
@@ -331,7 +331,7 @@
       // 座金の外面から測り、指定以上の出を確保して余りを左右へ均等に配分する。
       if (selected != null) {
         const total = selected * 10 - core;
-        actualLeft = leftT;
+        actualLeft = headSide(m) === "right" ? total : leftT;
         if (nuts === 2 && excess >= 0) {
           actualLeft = Math.max(
             leftT,
@@ -351,12 +351,12 @@
       const protrusion = (value) =>
         value == null ? null : Math.max(0, value - d.nut * 10) / 10;
       const engaged = {
-        left: nuts === 2 ? engagement(actualLeft) : 0,
-        right: engagement(actualRight),
+        left: hasNut(m, "left") ? engagement(actualLeft) : 0,
+        right: hasNut(m, "right") ? engagement(actualRight) : 0,
       };
       const protruding = {
-        left: nuts === 2 ? protrusion(actualLeft) : 0,
-        right: protrusion(actualRight),
+        left: hasNut(m, "left") ? protrusion(actualLeft) : 0,
+        right: hasNut(m, "right") ? protrusion(actualRight) : 0,
       };
       if (
         protruding.left > data.selectionRules.maximumProtrusion ||
@@ -375,14 +375,18 @@
         e1 = end / 10;
       const leftWasherFace = e0 - washer.left.axial,
         rightWasherFace = e1 + washer.right.axial;
-      const leftOuter = leftWasherFace - (nuts === 2 ? d.nut : 0);
-      const rightOuter = rightWasherFace + d.nut;
+      const leftOuter = leftWasherFace - (hasNut(m, "left") ? d.nut : 0);
+      const rightOuter = rightWasherFace + (hasNut(m, "right") ? d.nut : 0);
       const boltStart =
-        nuts === 2
+        headSide(m) === "right"
+          ? rightWasherFace - (selected ?? required / 10)
+          : nuts === 2
           ? leftWasherFace - (actualLeft == null ? leftT / 10 : actualLeft / 10)
           : leftWasherFace;
       const boltEnd =
-        selected == null ? rightWasherFace + rightT / 10 : boltStart + selected;
+        headSide(m) === "right"
+          ? rightWasherFace
+          : selected == null ? rightWasherFace + rightT / 10 : boltStart + selected;
       for (const side of ["left", "right"]) {
         const protrusion = side === "left" ? e0 - boltStart : boltEnd - e1;
         const capacity = m[side + "Seat"] === "box" ? d.box : d.recess;
@@ -415,7 +419,8 @@
         catalog: clone(catalog),
         definitions,
         projection: {
-          left: actualLeft == null ? null : actualLeft / 10,
+          left: actualLeft == null || actualLeft < 0 ? null : actualLeft / 10,
+          leftShortfall: actualLeft != null ? Math.max(0, leftT - actualLeft) / 10 : 0,
           right:
             actualRight == null || actualRight < 0 ? null : actualRight / 10,
           rightShortfall:
@@ -427,6 +432,7 @@
         protrusion: protruding,
         washers: washer,
         nuts,
+        headSide: headSide(m),
         warnings,
         breakdown,
         input: clone(m),
@@ -470,7 +476,9 @@
         boltEquation:
           nuts === 2
             ? "左の最低かかり量 + 左座金 + 有効長 + 右座金 + 右の最低かかり量"
-            : "左座金 + 有効長 + 右座金 + 右の最低かかり量",
+            : headSide(m) === "right"
+              ? "左の最低かかり量 + 左座金 + 有効長 + 右座金"
+              : "左座金 + 有効長 + 右座金 + 右の最低かかり量",
       };
     } catch (error) {
       return {
@@ -591,6 +599,13 @@
       fail(r.errors[0].field, r.errors[0].message);
     return m;
   }
+  function headSide(model) {
+    if (model.boltType !== "single") return null;
+    return model.leftSeat === "box" && model.rightSeat === "recess" ? "right" : "left";
+  }
+  function hasNut(model, side) {
+    return model.boltType === "double" || (model.boltType === "single" && headSide(model) !== side);
+  }
   function requiresOutputConfirmation(result) {
     return Boolean(result?.ok && ["short", "none"].includes(result.status));
   }
@@ -605,5 +620,7 @@
     exportDocument,
     importDocument,
     requiresOutputConfirmation,
+    headSide,
+    hasNut,
   };
 });

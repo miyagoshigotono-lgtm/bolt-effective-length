@@ -1373,3 +1373,27 @@ test("形式5の自動保存を原文退避し、3 mm指定だけ10 mmへ引き�
   assert.equal(a.w.localStorage.getItem(key), JSON.stringify(workspace));
   assert.ok(a.get("#notice-message").textContent.includes("10 mm以上"));
 });
+
+
+test("穴を逃がす片引きは座彫り側が頭となり、左のナット設定が保存・反転・印刷へ追従する", async t => {
+  const a=setup(t);a.type("single");a.click("#joint-tab-pattern");a.click('[data-pattern="offset"]');
+  a.input("#centerDistance","150");a.input("#boxOffset","30");
+  assert.equal(a.result().effective,257);assert.equal(a.result().headSide,"right");
+  assert.equal(a.get('#drawing [data-integrated-head]').dataset.headSide,"right");
+  assert.ok(a.doc.querySelector('#drawing [data-row="nut-left"]'));
+  assert.equal(a.doc.querySelector('#drawing [data-row="nut-right"]'),null);
+  assert.equal(a.doc.querySelector('#drawing [data-edit="rightProjection"]'),null);
+  assert.equal(a.get("#right-tightening-field").hidden,true);assert.equal(a.get("#left-tightening-field").hidden,false);
+  a.open("leftProjection");a.input("#diagram-value","15");a.click("#close-diagram");
+  assert.equal(a.result().projection.requestedLeft,15);assert.equal(a.result().projection.requestedRight,0);
+  assert.match(a.get("#result-available").textContent,/左/);
+  a.click("#mirror-drawing");
+  assert.equal(a.get("#drawing svg").dataset.mirrored,"true");
+  assert.equal(a.get('#print-drawing [data-integrated-head]').dataset.headSide,"right");
+  assert.equal(a.doc.querySelector('#print-drawing [data-row="nut-right"]'),null);
+  a.save("頭位置の検証");const restored=setup(t,JSON.parse(a.w.localStorage.getItem(workspaceKey)));
+  assert.equal(restored.result().headSide,"right");assert.equal(restored.model().leftProjection,"15");
+  restored.click("#download-svg");assert.match(await restored.downloads.at(-1).text(),/data-head-side="right"/);
+  restored.type("double");assert.equal(restored.result().headSide,null);
+  assert.ok(restored.doc.querySelector('#drawing [data-row="nut-left"]'));assert.ok(restored.doc.querySelector('#drawing [data-row="nut-right"]'));
+});
