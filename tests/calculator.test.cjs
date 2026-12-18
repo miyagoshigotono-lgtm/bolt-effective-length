@@ -447,7 +447,7 @@ test("画面・印刷・SVGに同じ寸法、外部参照なし・XMLエスケ�
     assert.ok(svg.includes('data-selected="315"'));
     assert.ok(svg.includes('data-required="306"'));
     assert.ok(svg.includes('data-bolt-depth="52"'));
-    assert.ok(svg.includes("ボルト深さ"));
+    assert.equal(svg.includes("ボルト深さ"), !options.print);
     assert.ok(!/穴の深さ|ボルト中心.*未確認/.test(svg));
     assert.ok(!svg.includes("<script>"));
     assert.ok(!/NaN|Infinity/.test(svg));

@@ -34,7 +34,7 @@ test("ボルト深さの位置・寸法・保存条件は横縦の画面図と�
         ]) {
           const svg = drawing.render(r, data, options);
           assert.equal(attribute(svg, "data-bolt-depth"), Number(boltDepth));
-          assert.ok(svg.includes("ボルト深さ"));
+          assert.equal(svg.includes("ボルト深さ"), mode !== "print");
           assert.ok(!/穴の深さ|ボルト中心.*未確認|NaN|Infinity/.test(svg));
           if (mode !== "print") {
             const s = attribute(svg, "data-depth-scale");

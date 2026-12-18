@@ -146,7 +146,8 @@ test("外ツラの2部材・接面・座彫り28と長さは、片引き・両�
         }
         assert.ok(doc.querySelector('[data-row="bolt"]'));
         assert.equal(doc.documentElement.dataset.effective,'334');assert.equal(doc.documentElement.hasAttribute('data-bolt-depth'),false);
-        assert.match(doc.documentElement.textContent,/外ツラ～外ツラ 390/);
+        if (options.print) assert.ok([...doc.querySelectorAll("text")].some(el=>el.textContent==="390"));
+        else assert.match(doc.documentElement.textContent,/外ツラ～外ツラ 390/);
         assert.match(doc.documentElement.textContent,/部材長さ方向は省略/);
         assert.equal(doc.querySelector('[data-row="depth"]'),null);
         for(const text of [...doc.querySelectorAll('text')].filter(el=>/梁の側面|柱どうし/.test(el.textContent)))assert.equal(text.closest('[transform]'),null);
@@ -327,4 +328,29 @@ test("未確定の入力図でも最新の穴形状を使い、未知の位置�
         dom.window.close();
       }
     }
+});
+
+
+test("印刷は図と数値だけを表示し、画面の入力名・印刷図の寸法値・配置を混同しない", () => {
+  for (const mode of ["joint","direct","outside","offset"])
+    for (const direction of ["horizontal","vertical"])
+      for (const mirrored of [false,true]) {
+        const m={...calc.createModel(data),boltType:"single",mode,direction,mirrored,member1Height:"180",member2Height:"210",centerDistance:"150",boxOffset:"33"};
+        if(mode==="offset")Object.assign(m,{leftSeat:"box",rightSeat:"recess"});
+        if(mode==="outside")Object.assign(m,{leftSeat:"recess",rightSeat:"recess"});
+        const r=calc.calculate(m,data);assert.equal(r.ok,true);
+        const dom=new JSDOM(drawing.render(r,data,{print:true,compact:true}),{contentType:"image/svg+xml"});
+        try {
+          const doc=dom.window.document,labels=[...doc.querySelectorAll("text")].map(el=>el.textContent),text=labels.join(" ");
+          assert.doesNotMatch(text,/接合部幅|座彫り側幅|芯～芯|外面～穴内側|桁の幅|かかり量|ナット外|ボルト深さ|角座金|名称：/);
+          assert.ok(text.includes("有効長 E "+r.effective));assert.ok(text.includes("ボルト L "+r.selected));
+          assert.ok(doc.querySelector('[data-row="bolt"]'));assert.equal(doc.querySelector('[data-edit]'),null);
+          assert.equal(doc.documentElement.dataset.mirrored,String(mirrored));
+          if(mode==="offset"){
+            for(const n of ["105","150","33","58","28"])assert.ok(labels.includes(n),n);
+            const screen=drawing.render(r,data,{interactive:true,workspace:true});
+            assert.match(screen,/接合部幅 105/);assert.match(screen,/芯～芯 150/);
+          }
+        } finally {dom.window.close();}
+      }
 });

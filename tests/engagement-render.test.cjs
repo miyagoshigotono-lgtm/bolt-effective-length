@@ -54,9 +54,9 @@ test("10 mmかかり・ナット全厚を満たす先端を横縦・画面SVG・
           }
           close(tip - nutStart, 10 * scale);
           close(nutStart + 10 * scale - tip, 0);
-          const text = doc.documentElement.textContent.replace(/\s+/g, "");
-          assert.ok(text.includes("かかり量10"));
-          assert.ok(text.includes("ナット外0"));
+          const text = [...doc.querySelectorAll("text")].map(el=>el.textContent).join("").replace(/\s+/g, "");
+          assert.equal(text.includes("かかり量10"),kind !== "print");
+          assert.equal(text.includes("ナット外0"),kind !== "print");
           assert.equal(svg.includes("data-edit="), kind === "screen");
           const file = `${type}-${direction}-${kind}`;
           await fs.writeFile(path.join(out, file + ".svg"), svg);
@@ -109,8 +109,8 @@ test("図のかかり量はナット内とナット外の合計。10+3.5を13.5�
         const text = [...dom.window.document.querySelectorAll("text")]
           .map((el) => el.textContent.replace(/\s+/g, ""))
           .join(" ");
-        assert.equal((text.match(/かかり量13\.5/g) || []).length, 2);
-        assert.ok(text.includes("ナット外3.5"));
+        assert.equal((text.match(/かかり量13\.5/g) || []).length, kind === "print" ? 0 : 2);
+        assert.equal(text.includes("ナット外3.5"),kind !== "print");
         assert.ok(!text.includes("かかり量10"));
         await fs.mkdir(out, { recursive: true });
         const file = `projection-13.5-${direction}-${kind}`;

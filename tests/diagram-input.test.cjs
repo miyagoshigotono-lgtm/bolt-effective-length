@@ -817,7 +817,7 @@ test("上段のかかり量は座金から先端まで。ナット内10と外3.5
   );
   for (const id of ["print-drawing"])
     assert.ok(
-      a.get(`#${id}`).textContent.replace(/\s+/g, "").includes("かかり量13.5"),
+      !a.get(`#${id}`).textContent.replace(/\s+/g, "").includes("かかり量13.5"),
     );
   a.click("#export");
   const doc = JSON.parse(await a.downloads.at(-1).text());
