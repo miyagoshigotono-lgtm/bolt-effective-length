@@ -73,7 +73,7 @@ test("片引きは頭と軸を一つの輪郭で描き、座彫り側の頭の�
             assert.ok(Math.abs(Number(head.getAttribute("data-head-seat-x")) - washerFace) < 0.002);
             assert.equal(head.getAttribute("data-head-side"), headSide);
             assert.equal(Number(head.getAttribute("data-head-back-x")) > washerFace, headSide === "right");
-            assert.ok(svg.includes("ナット一体の頭"));
+            if (kind !== "print") assert.ok(svg.includes("ナット一体の頭"));
             dom.window.close();
             if (
               mode === "joint" &&

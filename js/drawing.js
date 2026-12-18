@@ -199,6 +199,9 @@
       if (options.interactive && edit) chart.push("</g>");
     }
     function dim(a, b, y, label, color = "#476b5e", edit = "") {
+      // 印刷では入力欄の説明を外し、寸法線と数値だけを残す。
+      if (options.print && edit && edit !== "effective") label = fmt(Math.abs(b - a));
+      if (options.print && outside && label.startsWith("外ツラ～外ツラ ")) label = fmt(Math.abs(b - a));
       line(X(a), axis, X(a), y + 8, color, "3 4");
       line(X(b), axis, X(b), y + 8, color, "3 4");
       line(X(a), y, X(b), y, color);
@@ -478,7 +481,7 @@
       "#334b45",
       "middle",
     );
-    if (!options.interactive && !outside)
+    if (!options.interactive && !options.print && !outside)
       text(
         chart,
         110,
@@ -494,7 +497,7 @@
     if (outside) text(heading,width/2,56,"外ツラ～外ツラ / 部材長さ方向は省略 / 穴φ16・ボルトφ12",width-40,13,"#5b6878","middle");
     const startY = vertical ? 1020 : outside ? 1095 : offset ? 705 : 505;
     let heights = [];
-    const cols = options.workspace ? [] : offset
+    const cols = options.workspace || options.print ? [] : offset
       ? [
           {title:"ボックス穴側",lines:["58 × 58 mm",r.washers.left.name+" "+fmt(r.washers.left.axial),r.headSide!=="left"?"ナット10":"ナット一体の頭",...(!options.preview&&r.headSide!=="left"?endLines("left"):[])]},
           {title:"ボックス穴を逃がす",lines:["芯～芯 "+fmt(g.offset.centerDistance),"外面～穴内側 "+fmt(g.offset.boxOffset),r.effectiveEquation]},
@@ -616,31 +619,7 @@
             : text(detail, x, y, value, cw, 15);
       heights.push(y);
     });
-    let bottom = options.workspace ? (vertical ? 1010 : outside ? 1075 : offset ? 690 : 485) : Math.max(...heights) + 12;
-    if (options.print && !vertical) {
-      detail.length = 0;
-      let y = outside ? 1095 : offset ? 705 : 505;
-      for (const value of [
-        "左：" +
-          r.washers.left.name +
-          " " +
-          fmt(r.washers.left.axial) +
-          (r.headSide !== "left"
-            ? " / ナット10 / " + endSummary("left")
-            : " / ナット一体の頭"),
-        "右：" +
-          r.washers.right.name +
-          " " +
-          fmt(r.washers.right.axial) +
-          (r.headSide === "right" ? " / ナット一体の頭" : " / ナット10 / " + endSummary("right")),
-        outside ? "部材1 成 "+fmt(g.member1Height)+" / 部材2 成 "+fmt(g.member2Height) : "ボルト深さ " +
-          fmt(g.boltDepth) +
-          "（外ツラ〜芯） / 材料の高さ " +
-          fmt(g.height),
-      ])
-        y += text(detail, 110, y, value, 800, 16);
-      bottom = y + 5;
-    }
+    let bottom = options.workspace || options.print ? (vertical ? 1010 : outside ? 1075 : offset ? 690 : 485) : Math.max(...heights) + 12;
     if (!options.print && !options.interactive && !outside) {
       const x = 40,
         y = bottom + 40,
@@ -665,7 +644,7 @@
         ty += text(detail, 195, ty, value, width - 225, 15);
       bottom = Math.max(y + g.height * s, ty) + 25;
     }
-    if (!options.compact) {
+    if (!options.compact && !options.print) {
       bottom += 15;
       bottom += text(detail, 30, bottom, "名称：" + m.name, width - 60, 18);
       if (m.note)

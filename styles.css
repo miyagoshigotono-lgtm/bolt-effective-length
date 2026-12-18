@@ -1291,6 +1291,15 @@ dialog::backdrop {
   }
 }
 @media print {
+  /* 印刷・PDFは接合図だけを出し、操作欄や計算明細は紙面に載せない。 */
+  .workspace > :not(.output-pane),
+  .output-pane > :not(.drawing-section),
+  .drawing-heading,
+  .drawing-legend,
+  .measurement-definitions,
+  #diagram-editor {
+    display: none !important;
+  }
   .print-blocked .workspace {
     display: none;
   }
@@ -1338,7 +1347,7 @@ dialog::backdrop {
     display: block;
   }
   .output-pane {
-    padding: 12px 0 0;
+    padding: 0;
   }
   .result-heading {
     margin-bottom: 8px;
@@ -1357,8 +1366,9 @@ dialog::backdrop {
     font-size: 9px;
   }
   .drawing-section {
-    margin-bottom: 6px;
-    padding-top: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
     break-inside: avoid;
   }
   .drawing-heading {
@@ -1384,10 +1394,10 @@ dialog::backdrop {
     display: block;
     width: 100%;
     height: auto;
-    max-height: 280px;
+    max-height: 270mm;
   }
   .vertical-print #print-drawing svg {
-    max-height: 560px;
+    max-height: 270mm;
   }
   .vertical-print .breakdown-section {
     break-before: page;
